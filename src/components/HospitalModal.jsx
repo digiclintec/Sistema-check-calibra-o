@@ -202,13 +202,19 @@ export default function HospitalModal({
   };
 
   const handleSaveHospitalTeam = async (hospitalId) => {
+    if (!isMaster) {
+      setMessage({ type: 'error', text: 'Somente o Administrador Master pode alterar a equipe do hospital.' });
+      return;
+    }
     try {
       const res = await fetch('/api/hospitals/assign-users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hospitalId,
-          userIds: editingUserIds
+          userIds: editingUserIds,
+          requesterId: currentUser?.id,
+          requesterEmail: currentUser?.email
         })
       });
       const data = await res.json();
@@ -599,18 +605,20 @@ export default function HospitalModal({
                           </span>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isEditingThisTeam) setEditingHospitalId(null);
-                            else handleStartEditingTeam(h);
-                          }}
-                          className="py-1.5 px-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl text-xs font-semibold border border-slate-700 transition flex items-center gap-1"
-                          title="Gerenciar quais técnicos têm acesso a este hospital"
-                        >
-                          <Users className="w-3.5 h-3.5 text-indigo-400" />
-                          <span>Equipe</span>
-                        </button>
+                        {isMaster && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isEditingThisTeam) setEditingHospitalId(null);
+                              else handleStartEditingTeam(h);
+                            }}
+                            className="py-1.5 px-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl text-xs font-semibold border border-slate-700 transition flex items-center gap-1"
+                            title="Gerenciar quais técnicos têm acesso a este hospital"
+                          >
+                            <Users className="w-3.5 h-3.5 text-indigo-400" />
+                            <span>Equipe</span>
+                          </button>
+                        )}
 
                         {isMaster && hospitals.length > 1 && (
                           <button
@@ -641,8 +649,8 @@ export default function HospitalModal({
                       </div>
                     </div>
 
-                    {/* Inline Team Assignment Editor */}
-                    {isEditingThisTeam && (
+                    {/* Inline Team Assignment Editor (Master Only) */}
+                    {isMaster && isEditingThisTeam && (
                       <div className="mt-3 p-3 rounded-xl bg-slate-900 border border-indigo-500/30 space-y-2.5 animate-in fade-in">
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-bold text-indigo-300">

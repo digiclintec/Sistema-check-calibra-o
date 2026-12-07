@@ -466,8 +466,25 @@ app.get('/api/users', (req, res) => {
   res.json({ success: true, users: sanitized });
 });
 
+// Verifica se o solicitante é Administrador Master (somente Master pode alterar equipe/usuários)
+function isMasterRequester(req) {
+  const reqId = req.body?.requesterId || req.headers['x-user-id'] || '';
+  const reqEmail = String(req.body?.requesterEmail || req.headers['x-user-email'] || '').toLowerCase().trim();
+  if (!reqId && !reqEmail) return false;
+  if (reqEmail === DEFAULT_MASTER.email.toLowerCase()) return true;
+  const users = readUsers();
+  const found = users.find(u =>
+    (reqId && u.id === reqId) ||
+    (reqEmail && String(u.email || '').toLowerCase() === reqEmail)
+  );
+  return Boolean(found && (found.role === 'master' || String(found.email || '').toLowerCase() === DEFAULT_MASTER.email.toLowerCase()));
+}
+
 // Create user (criptografa senha com bcrypt antes de salvar)
 app.post('/api/users', (req, res) => {
+  if (!isMasterRequester(req)) {
+    return res.status(403).json({ success: false, message: 'Somente o Administrador Master pode cadastrar ou alterar a equipe.' });
+  }
   const { name, email, password, role, hospitalId, hospitalIds } = req.body || {};
 
   if (!name || !email || !password) {
@@ -520,6 +537,9 @@ app.post('/api/users', (req, res) => {
 
 // Update user details and hospital permissions
 app.post('/api/users/update', (req, res) => {
+  if (!isMasterRequester(req)) {
+    return res.status(403).json({ success: false, message: 'Somente o Administrador Master pode alterar usuários ou hospitais da equipe.' });
+  }
   const { id, name, role, hospitalIds, hospitalId } = req.body || {};
   const users = readUsers();
   const idx = users.findIndex(u => u.id === id);
@@ -552,6 +572,9 @@ app.post('/api/users/update', (req, res) => {
 
 // Delete user
 app.post('/api/users/delete', (req, res) => {
+  if (!isMasterRequester(req)) {
+    return res.status(403).json({ success: false, message: 'Somente o Administrador Master pode excluir membros da equipe.' });
+  }
   const { id } = req.body || {};
   const users = readUsers();
   const target = users.find(u => u.id === id);
@@ -572,6 +595,9 @@ app.post('/api/users/delete', (req, res) => {
 
 // Update password (criptografia forte via bcrypt)
 app.post('/api/users/password', (req, res) => {
+  if (!isMasterRequester(req)) {
+    return res.status(403).json({ success: false, message: 'Somente o Administrador Master pode redefinir senhas da equipe.' });
+  }
   const { id, newPassword } = req.body || {};
   if (!newPassword || String(newPassword).trim().length < 4) {
     return res.status(400).json({ success: false, message: 'A nova senha deve ter no mínimo 4 caracteres.' });
@@ -706,6 +732,9 @@ app.post('/api/hospitals', (req, res) => {
 
 // Assign multiple users to a hospital
 app.post('/api/hospitals/assign-users', (req, res) => {
+  if (!isMasterRequester(req)) {
+    return res.status(403).json({ success: false, message: 'Somente o Administrador Master pode alterar a equipe de um hospital.' });
+  }
   const { hospitalId, userIds } = req.body || {};
 
   if (!hospitalId || !Array.isArray(userIds)) {

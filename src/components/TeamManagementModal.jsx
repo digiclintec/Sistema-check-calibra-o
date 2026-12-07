@@ -119,6 +119,10 @@ export default function TeamManagementModal({
 
   const handleCreateUser = async (e) => {
     e.preventDefault();
+    if (!isMaster) {
+      setMessage({ type: 'error', text: 'Somente o Administrador Master pode cadastrar usuários na equipe.' });
+      return;
+    }
     if (!userName.trim() || !userEmail.trim() || !userPassword.trim()) {
       setMessage({ type: 'error', text: 'Preencha todos os campos obrigatórios.' });
       return;
@@ -139,8 +143,10 @@ export default function TeamManagementModal({
           name: userName.trim(),
           email: userEmail.trim(),
           password: userPassword.trim(),
-          role: isAdmin ? userRole : 'operador',
-          hospitalIds: targetHospIds
+          role: isMaster ? userRole : 'operador',
+          hospitalIds: targetHospIds,
+          requesterId: currentUser?.id,
+          requesterEmail: currentUser?.email
         })
       });
 
@@ -204,6 +210,10 @@ export default function TeamManagementModal({
   };
 
   const handleSaveUserPermissions = async (userId) => {
+    if (!isMaster) {
+      setMessage({ type: 'error', text: 'Somente o Administrador Master pode alterar hospitais da equipe.' });
+      return;
+    }
     if (!editingPermsHospitalIds || editingPermsHospitalIds.length === 0) {
       setMessage({ type: 'error', text: 'Selecione pelo menos um hospital ou marque "Todos os Hospitais".' });
       return;
@@ -214,7 +224,9 @@ export default function TeamManagementModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: userId,
-          hospitalIds: editingPermsHospitalIds
+          hospitalIds: editingPermsHospitalIds,
+          requesterId: currentUser?.id,
+          requesterEmail: currentUser?.email
         })
       });
       const data = await res.json();
@@ -231,6 +243,10 @@ export default function TeamManagementModal({
   };
 
   const handleDeleteUser = async (userId, userEmailName) => {
+    if (!isMaster) {
+      setMessage({ type: 'error', text: 'Somente o Administrador Master pode excluir membros da equipe.' });
+      return;
+    }
     if (!window.confirm(`Tem certeza que deseja excluir o acesso de ${userEmailName}?`)) return;
 
     setLoading(true);
@@ -239,7 +255,7 @@ export default function TeamManagementModal({
       const res = await fetch('/api/users/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: userId })
+        body: JSON.stringify({ id: userId, requesterId: currentUser?.id, requesterEmail: currentUser?.email })
       });
       const data = await res.json();
       if (data.success) {
@@ -257,6 +273,10 @@ export default function TeamManagementModal({
 
   const handleUpdatePassword = async (e) => {
     e.preventDefault();
+    if (!isMaster) {
+      setMessage({ type: 'error', text: 'Somente o Administrador Master pode redefinir senhas.' });
+      return;
+    }
     if (!editingUserId || !newPassword.trim()) return;
 
     setLoading(true);
@@ -265,7 +285,7 @@ export default function TeamManagementModal({
       const res = await fetch('/api/users/password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: editingUserId, newPassword: newPassword.trim() })
+        body: JSON.stringify({ id: editingUserId, newPassword: newPassword.trim(), requesterId: currentUser?.id, requesterEmail: currentUser?.email })
       });
       const data = await res.json();
       if (data.success) {
@@ -472,17 +492,19 @@ export default function TeamManagementModal({
             <span>Técnicos & Equipe ({visibleUsers.length})</span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('create_user')}
-            className={`py-3 px-3.5 text-xs font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap ${
-              activeTab === 'create_user'
-                ? 'border-emerald-500 text-emerald-400'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <UserPlus className="w-4 h-4 text-emerald-400" />
-            <span>+ Criar Novo Login</span>
-          </button>
+          {isMaster && (
+            <button
+              onClick={() => setActiveTab('create_user')}
+              className={`py-3 px-3.5 text-xs font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap ${
+                activeTab === 'create_user'
+                  ? 'border-emerald-500 text-emerald-400'
+                  : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <UserPlus className="w-4 h-4 text-emerald-400" />
+              <span>+ Criar Novo Login</span>
+            </button>
+          )}
 
           <button
             onClick={() => setActiveTab('audit')}
@@ -727,13 +749,19 @@ export default function TeamManagementModal({
                     ? `Todos os Usuários do Sistema (${visibleUsers.length})` 
                     : `Técnicos da Equipe - ${hospitalName} (${visibleUsers.length})`}
                 </h4>
-                <button
-                  onClick={() => setActiveTab('create_user')}
-                  className="text-xs text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>+ Criar Novo Login</span>
-                </button>
+                {isMaster ? (
+                  <button
+                    onClick={() => setActiveTab('create_user')}
+                    className="text-xs text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>+ Criar Novo Login</span>
+                  </button>
+                ) : (
+                  <span className="text-[11px] font-semibold text-amber-400/90 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-xl">
+                    🔒 Somente Master altera a equipe
+                  </span>
+                )}
               </div>
 
               {visibleUsers.length === 0 ? (
@@ -806,9 +834,9 @@ export default function TeamManagementModal({
                           </div>
                         </div>
 
-                        {/* Actions */}
+                        {/* Actions (Somente Master pode alterar equipe, hospitais, senhas ou excluir) */}
                         <div className="flex items-center gap-2 self-end sm:self-center">
-                          {isAdmin && !isUMaster && (
+                          {isMaster && !isUMaster && (
                             <button
                               onClick={() => {
                                 if (editingPermsUserId === u.id) {
@@ -833,7 +861,7 @@ export default function TeamManagementModal({
                             </button>
                           )}
 
-                          {isAdmin && (
+                          {isMaster && (
                             <button
                               onClick={() => setEditingUserId(editingUserId === u.id ? null : u.id)}
                               className="px-2.5 py-1 text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition flex items-center gap-1 font-semibold"
@@ -844,7 +872,7 @@ export default function TeamManagementModal({
                             </button>
                           )}
 
-                          {isAdmin && !isUMaster && !isUCurrent && (
+                          {isMaster && !isUMaster && !isUCurrent && (
                             <button
                               onClick={() => handleDeleteUser(u.id, u.name || u.email)}
                               className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition"

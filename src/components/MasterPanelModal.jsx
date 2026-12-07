@@ -141,7 +141,9 @@ export default function MasterPanelModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: userId,
-          hospitalIds: editingPermsHospitalIds
+          hospitalIds: editingPermsHospitalIds,
+          requesterId: currentUser?.id,
+          requesterEmail: currentUser?.email
         })
       });
       const data = await res.json();
@@ -177,7 +179,9 @@ export default function MasterPanelModal({
           email: userEmail.trim(),
           password: userPassword.trim(),
           role: userRole,
-          hospitalIds: selectedHospitalIds
+          hospitalIds: selectedHospitalIds,
+          requesterId: currentUser?.id,
+          requesterEmail: currentUser?.email
         })
       });
 
@@ -342,7 +346,7 @@ export default function MasterPanelModal({
       const res = await fetch('/api/users/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
+        body: JSON.stringify({ id, requesterId: currentUser?.id, requesterEmail: currentUser?.email })
       });
       const data = await res.json();
 
@@ -365,7 +369,7 @@ export default function MasterPanelModal({
       const res = await fetch('/api/users/password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: editingUserId, newPassword: newPassword.trim() })
+        body: JSON.stringify({ id: editingUserId, newPassword: newPassword.trim(), requesterId: currentUser?.id, requesterEmail: currentUser?.email })
       });
       const data = await res.json();
 
