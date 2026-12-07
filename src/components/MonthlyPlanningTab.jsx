@@ -82,6 +82,7 @@ export default function MonthlyPlanningTab({
   onNavigateToLiveCompare,
   onRefreshData,
   activeHospitalId,
+  hospitalUnitTag = '',
   initialSubTab = 'planos',
   externalArkmedsPlans = null,
   onSyncArkmedsPlans = null
@@ -144,15 +145,22 @@ export default function MonthlyPlanningTab({
     }
   }, [externalArkmedsPlans]);
 
-  // Detecta a unidade correspondente ao hospital ativo da equipe
+  // Detecta a unidade correspondente ao hospital ativo da equipe (sem forçar HGLB como padrão)
   const activeHospitalUnitTag = useMemo(() => {
-    const name = String(hospitalName || '').toUpperCase();
-    if (name.includes('LUIZ BUAIZ') || name.includes('HGLB') || name.includes('GERAL')) return 'HGLB';
-    if (name.includes('AQUIDABAN') || name.includes(' HA ') || name.endsWith(' HA')) return 'HA';
-    if (name.includes('MATERNIDADE') || name.includes('SUMARÉ') || name.includes('SUMARE') || name.includes(' HM ') || name.endsWith(' HM')) return 'HM';
-    if (name.includes('GUARAPARI') || name.includes(' HG ') || name.endsWith(' HG')) return 'HG';
-    return 'HGLB';
-  }, [hospitalName]);
+    if (hospitalUnitTag === 'NONE') return '';
+    if (hospitalUnitTag) return hospitalUnitTag;
+    const name = String(hospitalName || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .trim();
+    if (!name) return '';
+    if (name.includes('LUIZ BUAIZ') || name.includes('HGLB') || /\bHL\b/.test(name) || name.includes('GERAL')) return 'HGLB';
+    if (name.includes('AQUIDABAN') || name.includes('AQUIDABA') || /\bHA\b/.test(name)) return 'HA';
+    if (name.includes('MATERNIDADE') || name.includes('SUMARE') || /\bHM\b/.test(name)) return 'HM';
+    if (name.includes('GUARAPARI') || /\bHG\b/.test(name)) return 'HG';
+    return '';
+  }, [hospitalName, hospitalUnitTag]);
 
   const currentMonthIndex = new Date().getMonth();
   const currentMonthName = MONTH_NAMES[currentMonthIndex];

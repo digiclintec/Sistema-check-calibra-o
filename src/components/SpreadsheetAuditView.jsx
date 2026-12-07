@@ -42,6 +42,7 @@ export default function SpreadsheetAuditView({
   equipments = [],
   hospitalName = '',
   hospitalId = '',
+  hospitalUnitTag = '',
   planTitle = '',
   activePlan = null,
   arkmedsPlans = [],
@@ -85,13 +86,20 @@ export default function SpreadsheetAuditView({
   }, [activePlan?.id, activePlan?.arkmedsPlanId, hospitalId]);
 
   const activeHospitalUnitTag = useMemo(() => {
-    const n = String(hospitalName || '').toUpperCase();
-    if (n.includes('LUIZ BUAIZ') || n.includes('HGLB') || n.includes('GERAL') || n.includes(' HL')) return 'HGLB';
-    if (n.includes('AQUIDABAN') || n.includes(' HA ') || n.endsWith(' HA')) return 'HA';
-    if (n.includes('MATERNIDADE') || n.includes('SUMARE') || n.includes('SUMARÉ') || n.includes(' HM ') || n.endsWith(' HM')) return 'HM';
-    if (n.includes('GUARAPARI') || n.includes(' HG ') || n.endsWith(' HG')) return 'HG';
+    if (hospitalUnitTag === 'NONE') return '';
+    if (hospitalUnitTag) return hospitalUnitTag;
+    const n = String(hospitalName || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .trim();
+    if (!n) return '';
+    if (n.includes('LUIZ BUAIZ') || n.includes('HGLB') || /\bHL\b/.test(n) || n.includes('GERAL')) return 'HGLB';
+    if (n.includes('AQUIDABAN') || n.includes('AQUIDABA') || /\bHA\b/.test(n)) return 'HA';
+    if (n.includes('MATERNIDADE') || n.includes('SUMARE') || /\bHM\b/.test(n)) return 'HM';
+    if (n.includes('GUARAPARI') || /\bHG\b/.test(n)) return 'HG';
     return '';
-  }, [hospitalName]);
+  }, [hospitalName, hospitalUnitTag]);
 
   const hospitalArkmedsPlans = useMemo(() => {
     if (!Array.isArray(arkmedsPlans) || arkmedsPlans.length === 0) return [];

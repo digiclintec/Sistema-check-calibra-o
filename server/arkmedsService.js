@@ -906,12 +906,16 @@ const normalizeTextSimple = (v) =>
  * Identifica a tag da unidade hospitalar a partir de nome de hospital ou oficina_str do Arkmeds
  */
 export function detectHospitalUnitTag(name = '') {
-  const upper = String(name || '').toUpperCase();
-  if (!upper.trim()) return '';
-  if (upper.includes('LUIZ BUAIZ') || upper.includes('HGLB') || upper.includes('GERAL') || upper.includes(' HL')) return 'HGLB';
-  if (upper.includes('AQUIDABAN') || upper.includes(' HA ') || upper.endsWith(' HA')) return 'HA';
-  if (upper.includes('MATERNIDADE') || upper.includes('SUMARE') || upper.includes('SUMARÉ') || upper.includes(' HM ') || upper.endsWith(' HM')) return 'HM';
-  if (upper.includes('GUARAPARI') || upper.includes(' HG ') || upper.endsWith(' HG')) return 'HG';
+  const upper = String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .trim();
+  if (!upper) return '';
+  if (upper.includes('LUIZ BUAIZ') || upper.includes('HGLB') || /\bHL\b/.test(upper) || upper.includes('GERAL')) return 'HGLB';
+  if (upper.includes('AQUIDABAN') || upper.includes('AQUIDABA') || /\bHA\b/.test(upper)) return 'HA';
+  if (upper.includes('MATERNIDADE') || upper.includes('SUMARE') || /\bHM\b/.test(upper)) return 'HM';
+  if (upper.includes('GUARAPARI') || /\bHG\b/.test(upper)) return 'HG';
   return '';
 }
 
@@ -1050,13 +1054,14 @@ export async function fetchRecentArkmedsWorkOrders({ limit = 1500, forceRefresh 
 export async function comparePlanWithArkmedsLive({
   arkmedsPlanId = '',
   hospitalName = '',
+  arkmedsUnitTag = '',
   localEquipments = [],
   planCreatedAt = null,
   forceRefresh = true,
   compareMode = 'padrao' // 'padrao' | 'total'
 } = {}) {
   const mode = compareMode === 'total' ? 'total' : 'padrao';
-  const targetUnitTag = detectHospitalUnitTag(hospitalName);
+  const targetUnitTag = arkmedsUnitTag === 'NONE' ? '' : (arkmedsUnitTag || detectHospitalUnitTag(hospitalName));
 
   // Executa sequencialmente para evitar colisão de sessão/CSRF no Django do Arkmeds
   const planResult = arkmedsPlanId

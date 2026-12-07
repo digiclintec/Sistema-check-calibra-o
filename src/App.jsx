@@ -2478,6 +2478,7 @@ export default function App() {
             equipments={equipments}
             hospitalName={activeHospital?.name}
             hospitalId={activeHospitalId}
+            hospitalUnitTag={activeHospital?.arkmedsUnitTag || ''}
             planTitle={activeSheetName}
             activePlan={currentActivePlan}
             arkmedsPlans={arkmedsPlans}
@@ -2501,6 +2502,7 @@ export default function App() {
             onOpenClosePlanModal={handleOpenClosePlanModal}
             hospitalName={activeHospital?.name}
             activeHospitalId={activeHospital?.id}
+            hospitalUnitTag={activeHospital?.arkmedsUnitTag || ''}
             onRefreshData={syncWithServer}
             onNavigateToConferencia={() => {
               setPlanningInitialSubTab('planos');

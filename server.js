@@ -621,6 +621,7 @@ app.get('/api/hospitals', (req, res) => {
       cidade: h.cidade || '',
       cnpj: h.cnpj || '',
       plano: h.plano || 'pro',
+      arkmedsUnitTag: h.arkmedsUnitTag || '',
       equipmentCount: total,
       checkedCount,
       calOk,
@@ -651,7 +652,7 @@ app.get('/api/hospitals', (req, res) => {
 
 // Create new Hospital (Client)
 app.post('/api/hospitals', (req, res) => {
-  const { name, cidade, cnpj, plano, assignedUserIds } = req.body || {};
+  const { name, cidade, cnpj, plano, assignedUserIds, arkmedsUnitTag } = req.body || {};
 
   if (!name) {
     return res.status(400).json({ success: false, message: 'Nome do hospital ou clínica é obrigatório.' });
@@ -664,6 +665,7 @@ app.post('/api/hospitals', (req, res) => {
     cidade: cidade ? String(cidade).trim() : '',
     cnpj: cnpj ? String(cnpj).trim() : '',
     plano: plano || 'pro',
+    arkmedsUnitTag: arkmedsUnitTag ? String(arkmedsUnitTag).trim() : '',
     equipments: [],
     activeSheetName: '',
     lastUpdated: Date.now(),
@@ -744,7 +746,7 @@ app.post('/api/hospitals/assign-users', (req, res) => {
 
 // Update Hospital (Change Plan, Name, etc.)
 app.post('/api/hospitals/update', (req, res) => {
-  const { id, name, cidade, cnpj, plano } = req.body || {};
+  const { id, name, cidade, cnpj, plano, arkmedsUnitTag } = req.body || {};
   const db = readDb();
   const idx = (db.hospitals || []).findIndex(h => h.id === id);
 
@@ -756,6 +758,7 @@ app.post('/api/hospitals/update', (req, res) => {
   if (cidade !== undefined) db.hospitals[idx].cidade = String(cidade).trim();
   if (cnpj !== undefined) db.hospitals[idx].cnpj = String(cnpj).trim();
   if (plano) db.hospitals[idx].plano = plano;
+  if (arkmedsUnitTag !== undefined) db.hospitals[idx].arkmedsUnitTag = String(arkmedsUnitTag || '').trim();
 
   db.lastUpdated = Date.now();
   saveDb(db);
@@ -3327,6 +3330,7 @@ app.post('/api/arkmeds/plans/compare-live', async (req, res) => {
     const result = await comparePlanWithArkmedsLive({
       arkmedsPlanId: targetArkPlanId,
       hospitalName: resolvedHospitalName,
+      arkmedsUnitTag: hosp?.arkmedsUnitTag || '',
       localEquipments: targetEquipments,
       planCreatedAt,
       forceRefresh,

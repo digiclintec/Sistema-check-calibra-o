@@ -166,7 +166,11 @@ export default function TeamManagementModal({
 
   const handleToggleHospSelection = (hospId) => {
     if (hospId === 'all') {
-      setSelectedHospitalIds(['all']);
+      if (selectedHospitalIds.includes('all')) {
+        setSelectedHospitalIds(hospitals[0]?.id ? [hospitals[0].id] : []);
+      } else {
+        setSelectedHospitalIds(['all']);
+      }
       return;
     }
 
@@ -182,7 +186,11 @@ export default function TeamManagementModal({
 
   const handleToggleEditingPerms = (hospId) => {
     if (hospId === 'all') {
-      setEditingPermsHospitalIds(['all']);
+      if (editingPermsHospitalIds.includes('all')) {
+        setEditingPermsHospitalIds(hospitals[0]?.id ? [hospitals[0].id] : []);
+      } else {
+        setEditingPermsHospitalIds(['all']);
+      }
       return;
     }
     let next = editingPermsHospitalIds.filter(id => id !== 'all');
@@ -196,6 +204,10 @@ export default function TeamManagementModal({
   };
 
   const handleSaveUserPermissions = async (userId) => {
+    if (!editingPermsHospitalIds || editingPermsHospitalIds.length === 0) {
+      setMessage({ type: 'error', text: 'Selecione pelo menos um hospital ou marque "Todos os Hospitais".' });
+      return;
+    }
     try {
       const res = await fetch('/api/users/update', {
         method: 'POST',
@@ -872,15 +884,14 @@ export default function TeamManagementModal({
                                 <label
                                   key={h.id}
                                   className={`flex items-center gap-2 p-1.5 rounded-lg border cursor-pointer text-xs transition ${
-                                    editingPermsHospitalIds.includes(h.id) || editingPermsHospitalIds.includes('all')
+                                    editingPermsHospitalIds.includes(h.id)
                                       ? 'bg-blue-950/20 border-blue-500/40 text-blue-200'
-                                      : 'bg-slate-950 border-slate-800 text-slate-300'
+                                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                                   }`}
                                 >
                                   <input
                                     type="checkbox"
-                                    disabled={editingPermsHospitalIds.includes('all')}
-                                    checked={editingPermsHospitalIds.includes('all') || editingPermsHospitalIds.includes(h.id)}
+                                    checked={editingPermsHospitalIds.includes(h.id)}
                                     onChange={() => handleToggleEditingPerms(h.id)}
                                     className="rounded text-blue-600 focus:ring-0"
                                   />
@@ -1018,15 +1029,14 @@ export default function TeamManagementModal({
                       <label 
                         key={h.id} 
                         className={`flex items-center gap-2 p-1.5 rounded-lg border cursor-pointer text-xs ${
-                          selectedHospitalIds.includes(h.id) || selectedHospitalIds.includes('all')
+                          selectedHospitalIds.includes(h.id)
                             ? 'bg-blue-950/20 border-blue-500/40 text-blue-200'
-                            : 'bg-slate-900/60 border-slate-800 text-slate-300'
+                            : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
                         }`}
                       >
                         <input
                           type="checkbox"
-                          disabled={selectedHospitalIds.includes('all')}
-                          checked={selectedHospitalIds.includes('all') || selectedHospitalIds.includes(h.id)}
+                          checked={selectedHospitalIds.includes(h.id)}
                           onChange={() => handleToggleHospSelection(h.id)}
                           className="rounded text-blue-600 focus:ring-0"
                         />

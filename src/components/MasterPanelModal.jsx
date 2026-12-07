@@ -51,16 +51,18 @@ export default function MasterPanelModal({
   const [hospCity, setHospCity] = useState('');
   const [hospCnpj, setHospCnpj] = useState('');
   const [hospPlan, setHospPlan] = useState('pro');
+  const [hospUnitTag, setHospUnitTag] = useState('');
 
   // Password reset modal state
   const [editingUserId, setEditingUserId] = useState(null);
   const [newPassword, setNewPassword] = useState('');
 
-  // Hospital editing state (renomear hospital / editar cidade / cnpj)
+  // Hospital editing state (renomear hospital / editar cidade / cnpj / unidade)
   const [editingHospitalId, setEditingHospitalId] = useState(null);
   const [editingHospitalName, setEditingHospitalName] = useState('');
   const [editingHospitalCity, setEditingHospitalCity] = useState('');
   const [editingHospitalCnpj, setEditingHospitalCnpj] = useState('');
+  const [editingHospitalUnitTag, setEditingHospitalUnitTag] = useState('');
 
   // Inline user hospital permissions editing
   const [editingPermsUserId, setEditingPermsUserId] = useState(null);
@@ -90,7 +92,11 @@ export default function MasterPanelModal({
 
   const handleToggleHospSelection = (hospId) => {
     if (hospId === 'all') {
-      setSelectedHospitalIds(['all']);
+      if (selectedHospitalIds.includes('all')) {
+        setSelectedHospitalIds(hospitals[0]?.id ? [hospitals[0].id] : []);
+      } else {
+        setSelectedHospitalIds(['all']);
+      }
       return;
     }
 
@@ -106,7 +112,11 @@ export default function MasterPanelModal({
 
   const handleToggleEditingPerms = (hospId) => {
     if (hospId === 'all') {
-      setEditingPermsHospitalIds(['all']);
+      if (editingPermsHospitalIds.includes('all')) {
+        setEditingPermsHospitalIds(hospitals[0]?.id ? [hospitals[0].id] : []);
+      } else {
+        setEditingPermsHospitalIds(['all']);
+      }
       return;
     }
 
@@ -121,6 +131,10 @@ export default function MasterPanelModal({
   };
 
   const handleSaveUserPermissions = async (userId) => {
+    if (!editingPermsHospitalIds || editingPermsHospitalIds.length === 0) {
+      setMessage({ type: 'error', text: 'Selecione pelo menos um hospital ou marque "Todos os Hospitais".' });
+      return;
+    }
     try {
       const res = await fetch('/api/users/update', {
         method: 'POST',
@@ -206,7 +220,8 @@ export default function MasterPanelModal({
           name: hospName.trim(),
           cidade: hospCity.trim(),
           cnpj: hospCnpj.trim(),
-          plano: hospPlan
+          plano: hospPlan,
+          arkmedsUnitTag: hospUnitTag
         })
       });
 
@@ -217,6 +232,7 @@ export default function MasterPanelModal({
         setHospName('');
         setHospCity('');
         setHospCnpj('');
+        setHospUnitTag('');
         setActiveTab('hospitals');
         if (onRefreshHospitals) onRefreshHospitals();
       } else {
@@ -274,6 +290,7 @@ export default function MasterPanelModal({
     setEditingHospitalName(h.name || '');
     setEditingHospitalCity(h.cidade || '');
     setEditingHospitalCnpj(h.cnpj || '');
+    setEditingHospitalUnitTag(h.arkmedsUnitTag || '');
     setMessage(null);
   };
 
@@ -282,6 +299,7 @@ export default function MasterPanelModal({
     setEditingHospitalName('');
     setEditingHospitalCity('');
     setEditingHospitalCnpj('');
+    setEditingHospitalUnitTag('');
   };
 
   const handleSaveHospitalEdit = async (hospId) => {
@@ -298,7 +316,8 @@ export default function MasterPanelModal({
           id: hospId,
           name: editingHospitalName.trim(),
           cidade: editingHospitalCity.trim(),
-          cnpj: editingHospitalCnpj.trim()
+          cnpj: editingHospitalCnpj.trim(),
+          arkmedsUnitTag: editingHospitalUnitTag
         })
       });
       const data = await res.json();
@@ -540,6 +559,19 @@ export default function MasterPanelModal({
                                 placeholder="CNPJ (opcional)"
                                 className="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-300 focus:outline-none focus:border-slate-500 w-36 sm:w-44 font-mono"
                               />
+                              <select
+                                value={editingHospitalUnitTag}
+                                onChange={(e) => setEditingHospitalUnitTag(e.target.value)}
+                                className="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                                title="Unidade correspondente no Arkmeds"
+                              >
+                                <option value="">Unidade Arkmeds: Automática</option>
+                                <option value="HGLB">HGLB - Dr. Luiz Buaiz</option>
+                                <option value="HA">HA - HIFA Aquidabã</option>
+                                <option value="HM">HM - HIFA Maternidade (Sumaré)</option>
+                                <option value="HG">HG - HIFA Guarapari</option>
+                                <option value="NONE">Sem vínculo Arkmeds</option>
+                              </select>
                             </div>
                           </form>
                         ) : (
@@ -788,6 +820,24 @@ export default function MasterPanelModal({
                     <option value="enterprise">Plano Enterprise (Equipamentos Ilimitados • R$ 1.290/mês)</option>
                   </select>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Unidade Vinculada no Arkmeds (Opcional):
+                  </label>
+                  <select
+                    value={hospUnitTag}
+                    onChange={(e) => setHospUnitTag(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 font-semibold"
+                  >
+                    <option value="">Detecção Automática pelo Nome</option>
+                    <option value="HGLB">HGLB - Hospital Geral Dr. Luiz Buaiz</option>
+                    <option value="HA">HA - HIFA Aquidabã</option>
+                    <option value="HM">HM - HIFA Maternidade (Sumaré)</option>
+                    <option value="HG">HG - HIFA Guarapari</option>
+                    <option value="NONE">Sem vínculo com unidade Arkmeds</option>
+                  </select>
+                </div>
               </div>
 
               <button
@@ -882,7 +932,7 @@ export default function MasterPanelModal({
                             }`}
                           >
                             <Edit2 className="w-3.5 h-3.5 text-blue-400" />
-                            <span>Vincular Hospitais</span>
+                            <span>Trocar / Vincular Hospitais</span>
                           </button>
                         )}
 
@@ -939,15 +989,14 @@ export default function MasterPanelModal({
                             <label 
                               key={h.id} 
                               className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer transition ${
-                                editingPermsHospitalIds.includes(h.id) || editingPermsHospitalIds.includes('all')
+                                editingPermsHospitalIds.includes(h.id)
                                   ? 'bg-blue-950/30 border-blue-500/50 text-blue-200'
-                                  : 'bg-slate-950/80 border-slate-800 text-slate-300'
+                                  : 'bg-slate-950/80 border-slate-800 text-slate-300 hover:border-slate-700'
                               }`}
                             >
                               <input
                                 type="checkbox"
-                                disabled={editingPermsHospitalIds.includes('all')}
-                                checked={editingPermsHospitalIds.includes('all') || editingPermsHospitalIds.includes(h.id)}
+                                checked={editingPermsHospitalIds.includes(h.id)}
                                 onChange={() => handleToggleEditingPerms(h.id)}
                                 className="rounded text-blue-600 focus:ring-0"
                               />
@@ -1097,15 +1146,14 @@ export default function MasterPanelModal({
                       <label 
                         key={h.id} 
                         className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer transition ${
-                          selectedHospitalIds.includes(h.id) || selectedHospitalIds.includes('all')
+                          selectedHospitalIds.includes(h.id)
                             ? 'bg-blue-950/30 border-blue-500/50 text-blue-200'
-                            : 'bg-slate-950 border-slate-800 text-slate-300'
+                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                         }`}
                       >
                         <input
                           type="checkbox"
-                          disabled={selectedHospitalIds.includes('all')}
-                          checked={selectedHospitalIds.includes('all') || selectedHospitalIds.includes(h.id)}
+                          checked={selectedHospitalIds.includes(h.id)}
                           onChange={() => handleToggleHospSelection(h.id)}
                           className="rounded text-blue-600 focus:ring-0"
                         />
