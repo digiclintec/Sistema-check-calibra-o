@@ -1322,7 +1322,7 @@ export default function App() {
 
 
     try {
-      fetch('/api/toggle-check', {
+      const toggleRes = await fetch('/api/toggle-check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1334,14 +1334,19 @@ export default function App() {
           userEmail: currentUser?.email,
           userName: currentUser?.name
         })
-      }).then(res => res.json()).then(data => {
-        if (data.success && data.lastUpdated) {
-          lastUpdatedServerRef.current = data.lastUpdated;
-        }
-      }).catch(() => { });
+      });
+      const toggleData = await toggleRes.json().catch(() => null);
+      if (toggleData?.success && toggleData.lastUpdated) {
+        lastUpdatedServerRef.current = toggleData.lastUpdated;
+      }
     } catch (e) { }
 
     const modLabels = targetMods.map(m => MODALITIES[m]?.shortName || m).join(' + ');
+    if (nextState) {
+      showToast('success', `✅ Baixa registrada na planilha: ${target.equipamento} (${target.tag || target.serie || 'S/N'})`);
+    } else {
+      showToast('info', `Check desmarcado: ${target.equipamento} (${target.tag || target.serie || 'S/N'})`);
+    }
     await pushServerUpdate(
       updatedList,
       activeSheetName,
@@ -1351,29 +1356,32 @@ export default function App() {
 
   // Toggle item check status disparado por clique manual na tela (tabelas e cards)
   // Requer senha simples de confirmação (1234) para evitar cliques acidentais
-  const handleToggleCheck = async (id, targetModality = activeModality) => {
+  const handleToggleCheck = async (id, targetModality = activeModality, forceState = null) => {
     const mod = targetModality === 'geral' ? 'calibracao' : targetModality;
-    const target = equipments.find(e => e.id === id || e.codigoBarras === id);
+    const target = equipments.find(e => e.id === id || e.codigoBarras === id || (e.tag && e.tag === id));
     if (!target) return;
+
+    const currentChecked = isEquipmentChecked(target, mod);
+    const desiredState = forceState !== null ? Boolean(forceState) : !currentChecked;
 
     // Se já estiver pré-autorizado na sessão (últimos 15 min), executa direto sem bloquear
     if (Date.now() < pinAuthorizedUntil) {
-      await executeToggleCheck(id, mod);
+      await executeToggleCheck(target.id, mod, desiredState);
       return;
     }
 
     // Solicita a senha simples de conferência manual
-    const currentChecked = isEquipmentChecked(target, mod);
     setManualCheckModal({
       isOpen: true,
       equipment: target,
       modality: mod,
-      nextState: !currentChecked
+      nextState: desiredState
     });
   };
 
   // Confirmação de PIN para Check Manual
   const handleConfirmManualCheck = async ({ pin, equipmentId, modality, remember15Min }) => {
+    const desiredState = typeof manualCheckModal.nextState === 'boolean' ? manualCheckModal.nextState : null;
     try {
       const res = await fetch('/api/verify-pin', {
         method: 'POST',
@@ -1394,7 +1402,7 @@ export default function App() {
         setPinAuthorizedUntil(expires);
       }
 
-      await executeToggleCheck(equipmentId, modality);
+      await executeToggleCheck(equipmentId, modality, desiredState);
       return { success: true };
     } catch (err) {
       // Fallback local se offline ou servidor inacessível
@@ -1406,7 +1414,7 @@ export default function App() {
           } catch (e) { }
           setPinAuthorizedUntil(expires);
         }
-        await executeToggleCheck(equipmentId, modality);
+        await executeToggleCheck(equipmentId, modality, desiredState);
         return { success: true };
       }
       return { success: false, message: 'Senha incorreta. (Padrão: 1234)' };

@@ -168,31 +168,84 @@ export default function SpreadsheetAuditView({
     }
   };
 
-  // Lista e resumo dinâmicos da comparação ao vivo conforme o Tipo de O.S. selecionado
+  // Índice ao vivo dos equipamentos da planilha atual para refletir bipagens instantaneamente na comparação
+  const localEquipmentsById = useMemo(() => {
+    const map = new Map();
+    equipments.forEach(eq => {
+      if (eq?.id) map.set(eq.id, eq);
+    });
+    return map;
+  }, [equipments]);
+
+  // Lista e resumo dinâmicos da comparação ao vivo conforme o Tipo de O.S. selecionado + estado ao vivo da planilha
   const liveEffectiveItems = useMemo(() => {
     const rawItems = liveCompareData?.items || [];
     const mapped = rawItems.map(it => {
+      const liveEq = localEquipmentsById.get(it.equipmentId);
+      const liveLocalChecks = liveEq ? {
+        calibracao: Boolean(liveEq.check_calibracao || liveEq.checado),
+        preventiva: Boolean(liveEq.check_preventiva),
+        seguranca: Boolean(liveEq.check_seguranca),
+        externa: Boolean(liveEq.check_externa)
+      } : (it.localChecks || {});
+      const liveIsExterna = liveEq ? Boolean(liveEq.check_externa) : Boolean(it.isExterna);
+      const liveIsBipado = liveEq
+        ? Boolean(liveEq.checado || liveEq.check_calibracao || liveEq.check_preventiva || liveEq.check_seguranca || liveEq.check_externa)
+        : Boolean(it.isBipado);
+
+      const liveArkModalities = liveEq && it.arkModalities ? {
+        calibracao: { ...it.arkModalities.calibracao, localChecked: liveLocalChecks.calibracao },
+        preventiva: { ...it.arkModalities.preventiva, localChecked: liveLocalChecks.preventiva },
+        seguranca: { ...it.arkModalities.seguranca, localChecked: liveLocalChecks.seguranca }
+      } : it.arkModalities;
+
       if (liveServiceFilter === 'ALL') {
+        let effComparisonStatus = 'pendente_ambos';
+        if (liveIsExterna) {
+          if (it.hasArkExternalState) effComparisonStatus = 'externa_confirmada';
+          else if (it.osStatus === 'fechada') effComparisonStatus = 'externa_fechada';
+          else effComparisonStatus = 'externa_sem_estado';
+        } else if (it.hasArkExternalState) {
+          effComparisonStatus = 'externa_no_arkmeds';
+        } else if (liveIsBipado && it.osStatus === 'fechada') {
+          effComparisonStatus = 'synced_done';
+        } else if (liveIsBipado && it.osStatus !== 'fechada') {
+          effComparisonStatus = 'bipado_falta_os';
+        } else if (!liveIsBipado && it.osStatus === 'fechada') {
+          effComparisonStatus = 'os_fechada_falta_bipar';
+        } else if (!liveIsBipado && it.osStatus === 'aberta') {
+          effComparisonStatus = 'os_aberta_pendente';
+        }
+
         return {
           ...it,
-          effBipado: it.isBipado,
+          isBipado: liveIsBipado,
+          isExterna: liveIsExterna,
+          localChecks: liveLocalChecks,
+          arkModalities: liveArkModalities,
+          effBipado: liveIsBipado,
           effOsStatus: it.osStatus,
-          effComparisonStatus: it.comparisonStatus,
+          effComparisonStatus,
           effOs: it.latestOs || it.openOs || it.closedOs
         };
       }
-      const modData = it.arkModalities?.[liveServiceFilter] || {};
+
+      const modData = liveArkModalities?.[liveServiceFilter] || {};
       const effBipado = Boolean(modData.localChecked);
       const effOsStatus = modData.arkStatus || 'sem_os';
       let effComparisonStatus = 'pendente_ambos';
-      if (it.isExterna || effOsStatus === 'externa') {
-        effComparisonStatus = (it.isExterna && effOsStatus === 'externa') ? 'externa_confirmada' : (effOsStatus === 'externa' ? 'externa_no_arkmeds' : 'externa_sem_estado');
+      if (liveIsExterna || effOsStatus === 'externa') {
+        effComparisonStatus = (liveIsExterna && effOsStatus === 'externa') ? 'externa_confirmada' : (effOsStatus === 'externa' ? 'externa_no_arkmeds' : 'externa_sem_estado');
       } else if (effBipado && effOsStatus === 'fechada') effComparisonStatus = 'synced_done';
       else if (effBipado && effOsStatus !== 'fechada') effComparisonStatus = 'bipado_falta_os';
       else if (!effBipado && effOsStatus === 'fechada') effComparisonStatus = 'os_fechada_falta_bipar';
       else if (!effBipado && effOsStatus === 'aberta') effComparisonStatus = 'os_aberta_pendente';
       return {
         ...it,
+        isBipado: liveIsBipado,
+        isExterna: liveIsExterna,
+        localChecks: liveLocalChecks,
+        arkModalities: liveArkModalities,
         effBipado,
         effOsStatus,
         effComparisonStatus,
@@ -205,15 +258,15 @@ export default function SpreadsheetAuditView({
       const modData = it.arkModalities?.[liveServiceFilter];
       return Boolean(modData?.os || modData?.localChecked || modData?.arkStatus !== 'sem_os');
     });
-  }, [liveCompareData, liveServiceFilter]);
+  }, [liveCompareData, liveServiceFilter, localEquipmentsById]);
 
   const liveEffectiveSummary = useMemo(() => {
     const base = liveCompareData?.summary;
     if (!base) return null;
-    if (liveServiceFilter === 'ALL') return base;
     return {
       ...base,
       total: liveEffectiveItems.length,
+      bipados: liveEffectiveItems.filter(i => i.effBipado).length,
       osFechadas: liveEffectiveItems.filter(i => i.effOsStatus === 'fechada').length,
       osAbertas: liveEffectiveItems.filter(i => i.effOsStatus === 'aberta').length,
       externas: liveEffectiveItems.filter(i => i.isExterna || i.hasArkExternalState || i.effOsStatus === 'externa').length,
@@ -223,7 +276,7 @@ export default function SpreadsheetAuditView({
       osAbertaPendente: liveEffectiveItems.filter(i => i.effComparisonStatus === 'os_aberta_pendente').length,
       pendenteAmbos: liveEffectiveItems.filter(i => i.effComparisonStatus === 'pendente_ambos').length
     };
-  }, [liveCompareData, liveEffectiveItems, liveServiceFilter]);
+  }, [liveCompareData, liveEffectiveItems]);
 
   // Setores disponíveis (tanto cadastrados quanto de retirada)
   const sectors = useMemo(() => {
@@ -1372,18 +1425,24 @@ export default function SpreadsheetAuditView({
 
                             <td className="py-2.5 px-3 text-right whitespace-nowrap">
                               <div className="inline-flex items-center gap-1.5">
-                                {!it.effBipado && onToggleCheck && (
+                                {!it.effBipado && !it.isExterna && onToggleCheck && (
                                   <button
                                     type="button"
                                     onClick={async () => {
-                                      const targetMod = liveServiceFilter !== 'ALL' ? liveServiceFilter : (os?.osCategory && ['calibracao', 'preventiva', 'seguranca'].includes(os.osCategory) ? os.osCategory : undefined);
-                                      await onToggleCheck(it.equipmentId, targetMod);
-                                      setTimeout(() => fetchLiveComparison(false), 350);
+                                      const targetMod = liveServiceFilter !== 'ALL'
+                                        ? liveServiceFilter
+                                        : (serviceConfig?.executionMode === 'all_at_once'
+                                            ? 'all'
+                                            : (os?.osCategory && ['calibracao', 'preventiva', 'seguranca'].includes(os.osCategory)
+                                                ? os.osCategory
+                                                : undefined));
+                                      await onToggleCheck(it.equipmentId, targetMod, true);
                                     }}
-                                    className="px-2 py-1 rounded-lg bg-primary text-on-primary text-[10px] font-bold hover:opacity-90 transition"
-                                    title="Confirmar baixa/bipagem aqui no sistema"
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition shadow-xs inline-flex items-center gap-1"
+                                    title="Dar baixa e bipar este aparelho dentro da planilha"
                                   >
-                                    ✓ Dar Baixa
+                                    <Check className="w-3 h-3" />
+                                    <span>Dar Baixa</span>
                                   </button>
                                 )}
                                 {os?.pdfUrl && (
