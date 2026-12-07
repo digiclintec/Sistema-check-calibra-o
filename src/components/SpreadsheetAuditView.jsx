@@ -68,8 +68,9 @@ export default function SpreadsheetAuditView({
   const [isLoadingLiveCompare, setIsLoadingLiveCompare] = useState(false);
   const [liveCompareError, setLiveCompareError] = useState('');
   const [liveAutoRefresh, setLiveAutoRefresh] = useState(true);
-  const [liveFilter, setLiveFilter] = useState('ALL'); // 'ALL' | 'synced_done' | 'bipado_falta_os' | 'os_fechada_falta_bipar' | 'os_aberta_pendente' | 'pendente_ambos'
+  const [liveFilter, setLiveFilter] = useState('ALL'); // 'ALL' | 'synced_done' | 'bipado_falta_os' | 'os_fechada_falta_bipar' | 'os_aberta_pendente' | 'externas' | 'pendente_ambos'
   const [liveServiceFilter, setLiveServiceFilter] = useState('ALL'); // 'ALL' | 'calibracao' | 'preventiva' | 'seguranca'
+  const [compareMode, setCompareMode] = useState('padrao'); // 'padrao' | 'total'
   const [liveSearch, setLiveSearch] = useState('');
   const [isSyncingNewItems, setIsSyncingNewItems] = useState(false);
 
@@ -80,10 +81,24 @@ export default function SpreadsheetAuditView({
   }, [initialViewMode]);
 
   useEffect(() => {
-    if (activePlan?.arkmedsPlanId) {
-      setCompareArkPlanId(activePlan.arkmedsPlanId);
-    }
-  }, [activePlan?.id, activePlan?.arkmedsPlanId]);
+    setCompareArkPlanId(activePlan?.arkmedsPlanId || '');
+  }, [activePlan?.id, activePlan?.arkmedsPlanId, hospitalId]);
+
+  const activeHospitalUnitTag = useMemo(() => {
+    const n = String(hospitalName || '').toUpperCase();
+    if (n.includes('LUIZ BUAIZ') || n.includes('HGLB') || n.includes('GERAL') || n.includes(' HL')) return 'HGLB';
+    if (n.includes('AQUIDABAN') || n.includes(' HA ') || n.endsWith(' HA')) return 'HA';
+    if (n.includes('MATERNIDADE') || n.includes('SUMARE') || n.includes('SUMARÉ') || n.includes(' HM ') || n.endsWith(' HM')) return 'HM';
+    if (n.includes('GUARAPARI') || n.includes(' HG ') || n.endsWith(' HG')) return 'HG';
+    return '';
+  }, [hospitalName]);
+
+  const hospitalArkmedsPlans = useMemo(() => {
+    if (!Array.isArray(arkmedsPlans) || arkmedsPlans.length === 0) return [];
+    if (!activeHospitalUnitTag) return arkmedsPlans;
+    const matched = arkmedsPlans.filter(p => p.unitTag === activeHospitalUnitTag || p.unitTag === 'GERAL');
+    return matched.length > 0 ? matched : arkmedsPlans;
+  }, [arkmedsPlans, activeHospitalUnitTag]);
 
   const fetchLiveComparison = async (force = true) => {
     setIsLoadingLiveCompare(true);
@@ -94,10 +109,12 @@ export default function SpreadsheetAuditView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hospitalId,
+          hospitalName,
           planId: activePlan?.id || '',
           arkmedsPlanId: compareArkPlanId || activePlan?.arkmedsPlanId || '',
-          equipments,
-          forceRefresh: force
+          equipments: activePlan?.id ? undefined : equipments,
+          forceRefresh: force,
+          compareMode
         })
       });
       const data = await res.json();
@@ -123,7 +140,7 @@ export default function SpreadsheetAuditView({
         return () => clearInterval(timer);
       }
     }
-  }, [viewMode, compareArkPlanId, liveAutoRefresh, equipments.length]);
+  }, [viewMode, compareArkPlanId, compareMode, hospitalId, activePlan?.id, liveAutoRefresh, equipments.length]);
 
   const handleSyncNewFromArkmedsPlan = async () => {
     const targetArkId = compareArkPlanId || activePlan?.arkmedsPlanId;
@@ -168,7 +185,9 @@ export default function SpreadsheetAuditView({
       const effBipado = Boolean(modData.localChecked);
       const effOsStatus = modData.arkStatus || 'sem_os';
       let effComparisonStatus = 'pendente_ambos';
-      if (effBipado && effOsStatus === 'fechada') effComparisonStatus = 'synced_done';
+      if (it.isExterna || effOsStatus === 'externa') {
+        effComparisonStatus = (it.isExterna && effOsStatus === 'externa') ? 'externa_confirmada' : (effOsStatus === 'externa' ? 'externa_no_arkmeds' : 'externa_sem_estado');
+      } else if (effBipado && effOsStatus === 'fechada') effComparisonStatus = 'synced_done';
       else if (effBipado && effOsStatus !== 'fechada') effComparisonStatus = 'bipado_falta_os';
       else if (!effBipado && effOsStatus === 'fechada') effComparisonStatus = 'os_fechada_falta_bipar';
       else if (!effBipado && effOsStatus === 'aberta') effComparisonStatus = 'os_aberta_pendente';
@@ -197,6 +216,7 @@ export default function SpreadsheetAuditView({
       total: liveEffectiveItems.length,
       osFechadas: liveEffectiveItems.filter(i => i.effOsStatus === 'fechada').length,
       osAbertas: liveEffectiveItems.filter(i => i.effOsStatus === 'aberta').length,
+      externas: liveEffectiveItems.filter(i => i.isExterna || i.hasArkExternalState || i.effOsStatus === 'externa').length,
       syncedDone: liveEffectiveItems.filter(i => i.effComparisonStatus === 'synced_done').length,
       bipadoFaltaOs: liveEffectiveItems.filter(i => i.effComparisonStatus === 'bipado_falta_os').length,
       osFechadaFaltaBipar: liveEffectiveItems.filter(i => i.effComparisonStatus === 'os_fechada_falta_bipar').length,
@@ -841,30 +861,69 @@ export default function SpreadsheetAuditView({
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
                     Ao Vivo • Somente Leitura Arkmeds
                   </span>
+                  {hospitalName && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-primary-container text-on-primary-container border border-primary/30">
+                      <Building2 className="w-3 h-3" />
+                      Somente {hospitalName}
+                    </span>
+                  )}
                   {liveCompareData?.checkedAt && (
                     <span className="text-[11px] font-mono text-on-surface-variant">
                       Atualizado às {new Date(liveCompareData.checkedAt).toLocaleTimeString('pt-BR')}
+                      {typeof liveCompareData.osWindowFetched === 'number' && ` (${liveCompareData.osWindowFetched} O.S. desta unidade)`}
                     </span>
                   )}
                 </div>
                 <h3 className="font-headline text-base sm:text-lg font-extrabold text-on-surface mt-1">
-                  Comparar Arkmeds • Fechamento de O.S. por Tipo de Serviço
+                  Comparar Arkmeds • {compareMode === 'padrao' ? 'Busca Padrão (Inteligente)' : 'Busca Total'}
                 </h3>
                 <p className="text-xs text-on-surface-variant">
-                  Identifica automaticamente se cada O.S. do Arkmeds é <strong>Calibração</strong>, <strong>Manutenção Preventiva</strong> ou <strong>Teste de Segurança Elétrica</strong>.
+                  {compareMode === 'padrao'
+                    ? 'Puxa apenas o hospital do plano e respeita o bip de cada aparelho: 3 frentes (Cal/Prev/TSE), Calibração pontual ou estado de Manutenção Externa.'
+                    : 'Exibe todas as O.S. recentes do hospital no Arkmeds para cada aparelho (incluindo corretivas, empréstimos e demais serviços).'}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {Array.isArray(arkmedsPlans) && arkmedsPlans.length > 0 && (
+                {/* Alternador: Busca Padrão vs Busca Total */}
+                <div className="inline-flex items-center p-1 rounded-xl bg-surface-container-low border border-outline-variant">
+                  <button
+                    type="button"
+                    onClick={() => setCompareMode('padrao')}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 ${
+                      compareMode === 'padrao'
+                        ? 'bg-primary text-on-primary shadow-xs'
+                        : 'text-on-surface-variant hover:text-on-surface'
+                    }`}
+                    title="Regras inteligentes: somente o hospital do plano, tipos bipados e estado de manutenção externa"
+                  >
+                    <Target className="w-3.5 h-3.5" />
+                    <span>Busca Padrão</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCompareMode('total')}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 ${
+                      compareMode === 'total'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-on-surface-variant hover:text-on-surface'
+                    }`}
+                    title="Busca completa com todas as O.S. do equipamento (inclusive corretivas e demais serviços)"
+                  >
+                    <Database className="w-3.5 h-3.5" />
+                    <span>Busca Total</span>
+                  </button>
+                </div>
+
+                {hospitalArkmedsPlans.length > 0 && (
                   <select
                     value={compareArkPlanId}
                     onChange={(e) => setCompareArkPlanId(e.target.value)}
                     className="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant text-xs font-bold text-on-surface focus:outline-none focus:border-primary max-w-xs truncate"
                     title="Escolha qual Plano Ativo do Arkmeds deseja comparar com esta planilha"
                   >
-                    <option value="">Comparar O.S. Gerais (Sem filtro de plano)</option>
-                    {arkmedsPlans.map(p => (
+                    <option value="">Comparar O.S. de {hospitalName || 'Unidade'}</option>
+                    {hospitalArkmedsPlans.map(p => (
                       <option key={p.id} value={p.id}>
                         📋 {p.title}
                       </option>
@@ -925,7 +984,7 @@ export default function SpreadsheetAuditView({
             {/* Cards Resumo da Comparação ao Vivo */}
             {liveEffectiveSummary && (
               <>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                   <button
                     type="button"
                     onClick={() => setLiveFilter('synced_done')}
@@ -951,7 +1010,7 @@ export default function SpreadsheetAuditView({
                     <span className="font-display text-2xl font-black text-on-surface font-mono tabular-nums">
                       {liveEffectiveSummary.bipadoFaltaOs}
                     </span>
-                    <span className="text-[10px] text-on-surface-variant block">Já bipado, fechar no Arkmeds</span>
+                    <span className="text-[10px] text-on-surface-variant block">Já bipado, fechar lá</span>
                   </button>
 
                   <button
@@ -984,8 +1043,22 @@ export default function SpreadsheetAuditView({
 
                   <button
                     type="button"
+                    onClick={() => setLiveFilter('externas')}
+                    className={`p-3 rounded-2xl border text-left transition ${
+                      liveFilter === 'externas' ? 'border-fuchsia-500 ring-2 ring-fuchsia-500/30 bg-fuchsia-500/15' : 'bg-fuchsia-500/[0.06] border-fuchsia-500/30'
+                    }`}
+                  >
+                    <span className="text-[10px] font-bold uppercase text-fuchsia-400 block">🟣 Manut. Externa</span>
+                    <span className="font-display text-2xl font-black text-on-surface font-mono tabular-nums">
+                      {liveEffectiveSummary.externas || 0}
+                    </span>
+                    <span className="text-[10px] text-on-surface-variant block">Estado externo / envio</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setLiveFilter('ALL')}
-                    className={`p-3 rounded-2xl border text-left transition col-span-2 sm:col-span-1 ${
+                    className={`p-3 rounded-2xl border text-left transition ${
                       liveFilter === 'ALL' ? 'border-primary ring-2 ring-primary/30 bg-primary-container/30' : 'bg-surface-container-low border-outline-variant'
                     }`}
                   >
@@ -1055,6 +1128,7 @@ export default function SpreadsheetAuditView({
                     <option value="bipado_falta_os">🟡 Bipado • Falta Fechar O.S. ({liveEffectiveSummary.bipadoFaltaOs})</option>
                     <option value="os_fechada_falta_bipar">🔵 O.S. Fechada • Falta Bipar ({liveEffectiveSummary.osFechadaFaltaBipar})</option>
                     <option value="os_aberta_pendente">🔓 O.S. Aberta ({liveEffectiveSummary.osAbertaPendente})</option>
+                    <option value="externas">🟣 Manutenção Externa ({liveEffectiveSummary.externas || 0})</option>
                     <option value="pendente_ambos">⏳ Pendente nos Dois ({liveEffectiveSummary.pendenteAmbos})</option>
                   </select>
                 </div>
@@ -1086,7 +1160,11 @@ export default function SpreadsheetAuditView({
                   </thead>
                   <tbody className="divide-y divide-outline-variant">
                     {liveEffectiveItems
-                      .filter(it => liveFilter === 'ALL' || it.effComparisonStatus === liveFilter)
+                      .filter(it => {
+                        if (liveFilter === 'ALL') return true;
+                        if (liveFilter === 'externas') return Boolean(it.isExterna || it.hasArkExternalState);
+                        return it.effComparisonStatus === liveFilter;
+                      })
                       .filter(it => {
                         const q = liveSearch.trim().toLowerCase();
                         if (!q) return true;
@@ -1096,12 +1174,14 @@ export default function SpreadsheetAuditView({
                           it.equipamento.toLowerCase().includes(q) ||
                           it.setor.toLowerCase().includes(q) ||
                           (it.effOs?.numero || '').toLowerCase().includes(q) ||
-                          (it.effOs?.tipoServico || '').toLowerCase().includes(q)
+                          (it.effOs?.tipoServico || '').toLowerCase().includes(q) ||
+                          (it.externalOs?.estado || '').toLowerCase().includes(q)
                         );
                       })
                       .map((it, idx) => {
                         const os = it.effOs;
                         const mods = it.arkModalities || {};
+                        const isExtHighlight = Boolean(it.isExterna || it.hasArkExternalState);
                         const serviceBadgeClass = (catKey) => {
                           if (catKey === 'calibracao') return 'bg-blue-500/15 text-blue-400 border-blue-500/30';
                           if (catKey === 'preventiva') return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
@@ -1110,9 +1190,23 @@ export default function SpreadsheetAuditView({
                         };
 
                         return (
-                          <tr key={it.equipmentId || idx} className="hover:bg-surface-container-low transition-colors">
+                          <tr
+                            key={it.equipmentId || idx}
+                            className={`transition-colors ${
+                              isExtHighlight
+                                ? 'bg-fuchsia-500/[0.09] hover:bg-fuchsia-500/[0.15] border-l-4 border-fuchsia-500'
+                                : 'hover:bg-surface-container-low'
+                            }`}
+                          >
                             <td className="py-2.5 px-3">
-                              <div className="font-bold text-on-surface truncate max-w-[240px]">{it.equipamento}</div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-on-surface truncate max-w-[220px]">{it.equipamento}</span>
+                                {isExtHighlight && (
+                                  <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded-full bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40">
+                                    🟣 Externa
+                                  </span>
+                                )}
+                              </div>
                               <div className="flex items-center gap-1.5 mt-0.5 text-[11px] font-mono text-on-surface-variant flex-wrap">
                                 <span className="px-1.5 py-0.2 rounded bg-primary-container text-on-primary-container font-bold">
                                   {it.tag || 'N/A'}
@@ -1124,10 +1218,14 @@ export default function SpreadsheetAuditView({
 
                             <td className="py-2.5 px-3 text-center whitespace-nowrap">
                               <div className="flex flex-col items-center gap-1">
-                                {it.effBipado ? (
+                                {it.isExterna ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40">
+                                    🟣 Manut. Externa
+                                  </span>
+                                ) : it.effBipado ? (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-success-container text-on-success-container">
                                     <Check className="w-3 h-3" />
-                                    {it.isExterna ? 'Manut. Ext.' : 'Bipado OK'}
+                                    <span>Bipado OK</span>
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface-container-high text-on-surface-variant">
@@ -1135,7 +1233,7 @@ export default function SpreadsheetAuditView({
                                     Pendente
                                   </span>
                                 )}
-                                {it.localChecks && liveServiceFilter === 'ALL' && (
+                                {it.localChecks && liveServiceFilter === 'ALL' && !it.isExterna && (
                                   <div className="flex items-center gap-1 text-[9px] font-bold">
                                     <span className={`px-1 rounded ${it.localChecks.calibracao ? 'bg-blue-500/20 text-blue-400' : 'text-on-surface-variant/40'}`}>Cal</span>
                                     <span className={`px-1 rounded ${it.localChecks.preventiva ? 'bg-amber-500/20 text-amber-400' : 'text-on-surface-variant/40'}`}>Prev</span>
@@ -1147,14 +1245,28 @@ export default function SpreadsheetAuditView({
 
                             <td className="py-2.5 px-3 text-center">
                               <div className="flex flex-wrap items-center justify-center gap-1">
+                                {it.hasArkExternalState && it.externalOs && (
+                                  <a
+                                    href={it.externalOs.visualUrl || '#'}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black border bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40"
+                                    title={`Estado Externo no Arkmeds: ${it.externalOs.estado} (O.S. #${it.externalOs.numero})`}
+                                  >
+                                    <span>🟣 {it.externalOs.estado}</span>
+                                    <span className="font-mono">#{it.externalOs.numero}</span>
+                                  </a>
+                                )}
+
                                 {[
                                   { key: 'calibracao', short: 'Cal', icon: '🎯' },
                                   { key: 'preventiva', short: 'Prev', icon: '🔧' },
                                   { key: 'seguranca', short: 'TSE', icon: '⚡' }
                                 ].map(m => {
                                   const mInfo = mods[m.key];
-                                  if (!mInfo || (mInfo.arkStatus === 'sem_os' && !mInfo.os)) return null;
+                                  if (!mInfo || mInfo.hiddenByPadrao || (mInfo.arkStatus === 'sem_os' && !mInfo.os)) return null;
                                   const isClosedMod = mInfo.arkStatus === 'fechada';
+                                  const isExtMod = mInfo.arkStatus === 'externa';
                                   const isOpenMod = mInfo.arkStatus === 'aberta';
                                   return (
                                     <a
@@ -1163,22 +1275,24 @@ export default function SpreadsheetAuditView({
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-black border whitespace-nowrap ${
-                                        isClosedMod
-                                          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                                          : isOpenMod
-                                            ? 'bg-orange-500/15 text-orange-400 border-orange-500/30'
-                                            : 'bg-surface-container-high text-on-surface-variant border-outline-variant'
+                                        isExtMod
+                                          ? 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40'
+                                          : isClosedMod
+                                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                            : isOpenMod
+                                              ? 'bg-orange-500/15 text-orange-400 border-orange-500/30'
+                                              : 'bg-surface-container-high text-on-surface-variant border-outline-variant'
                                       }`}
                                       title={`${m.short}: O.S. #${mInfo.os?.numero || '-'} (${mInfo.os?.estado || mInfo.arkStatus})`}
                                     >
                                       <span>{m.icon} {m.short}</span>
                                       {mInfo.os?.numero && <span className="font-mono">#{mInfo.os.numero}</span>}
-                                      <span>{isClosedMod ? '🔒' : isOpenMod ? '🔓' : ''}</span>
+                                      <span>{isExtMod ? '🟣' : isClosedMod ? '🔒' : isOpenMod ? '🔓' : ''}</span>
                                     </a>
                                   );
                                 })}
 
-                                {!mods.calibracao?.os && !mods.preventiva?.os && !mods.seguranca?.os && (
+                                {!it.hasArkExternalState && !mods.calibracao?.os && !mods.preventiva?.os && !mods.seguranca?.os && (
                                   it.effOsStatus === 'fechada' ? (
                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                                       🔒 Fechada
@@ -1189,7 +1303,7 @@ export default function SpreadsheetAuditView({
                                     </span>
                                   ) : (
                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-container-high text-on-surface-variant">
-                                      Sem O.S. no ciclo
+                                      Sem O.S. no filtro
                                     </span>
                                   )
                                 )}
@@ -1227,6 +1341,18 @@ export default function SpreadsheetAuditView({
                             </td>
 
                             <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                              {it.effComparisonStatus === 'externa_confirmada' && (
+                                <span className="text-[10px] font-black text-fuchsia-400">🟣 Externa Confirmada (2/2)</span>
+                              )}
+                              {it.effComparisonStatus === 'externa_fechada' && (
+                                <span className="text-[10px] font-black text-fuchsia-300">🟣 Externa • O.S. Fechada lá</span>
+                              )}
+                              {it.effComparisonStatus === 'externa_sem_estado' && (
+                                <span className="text-[10px] font-bold text-fuchsia-300">🟣 Externa aqui • Ver no Arkmeds</span>
+                              )}
+                              {it.effComparisonStatus === 'externa_no_arkmeds' && (
+                                <span className="text-[10px] font-black text-fuchsia-400">🟣 Estado Externo lá</span>
+                              )}
                               {it.effComparisonStatus === 'synced_done' && (
                                 <span className="text-[10px] font-black text-emerald-400">✅ Sincronizado (2/2)</span>
                               )}

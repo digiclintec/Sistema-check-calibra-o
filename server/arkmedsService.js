@@ -895,6 +895,40 @@ function parseBrDateMs(dateStr) {
   return new Date(year, month, day, hh, mm, ss).getTime();
 }
 
+const normalizeTextSimple = (v) =>
+  String(v || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+/**
+ * Identifica a tag da unidade hospitalar a partir de nome de hospital ou oficina_str do Arkmeds
+ */
+export function detectHospitalUnitTag(name = '') {
+  const upper = String(name || '').toUpperCase();
+  if (!upper.trim()) return '';
+  if (upper.includes('LUIZ BUAIZ') || upper.includes('HGLB') || upper.includes('GERAL') || upper.includes(' HL')) return 'HGLB';
+  if (upper.includes('AQUIDABAN') || upper.includes(' HA ') || upper.endsWith(' HA')) return 'HA';
+  if (upper.includes('MATERNIDADE') || upper.includes('SUMARE') || upper.includes('SUMARÉ') || upper.includes(' HM ') || upper.endsWith(' HM')) return 'HM';
+  if (upper.includes('GUARAPARI') || upper.includes(' HG ') || upper.endsWith(' HG')) return 'HG';
+  return '';
+}
+
+/**
+ * Detecta se o estado da O.S. no Arkmeds indica Manutenção Externa / Fornecedor / Terceirizada
+ */
+export function isExternalArkmedsState(estado = '') {
+  const norm = normalizeTextSimple(estado);
+  if (!norm) return false;
+  return (
+    norm.includes('extern') ||
+    norm.includes('fornecedor') ||
+    norm.includes('terceir') ||
+    norm.includes('aguardando envio')
+  );
+}
+
 /**
  * Classifica uma Ordem de Serviço (ou tipoServico) do Arkmeds nas modalidades reais:
  * 'calibracao' | 'preventiva' | 'seguranca' | 'corretiva' | 'outros'
@@ -903,10 +937,7 @@ export function classifyArkmedsOsCategory(osOrText) {
   const rawTipo = typeof osOrText === 'string'
     ? osOrText
     : `${osOrText?.tipoServico || osOrText?.get_tipo_servico || osOrText?.tipo_servico || ''} ${osOrText?.problema || osOrText?.problema_str || ''}`;
-  const norm = String(rawTipo || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+  const norm = normalizeTextSimple(rawTipo);
 
   if (norm.includes('calibrac')) {
     return { key: 'calibracao', label: 'Calibração', shortLabel: 'Calibração' };
@@ -965,8 +996,11 @@ export async function fetchRecentArkmedsWorkOrders({ limit = 1500, forceRefresh 
     const estLow = estado.toLowerCase();
     const isClosed = estLow.includes('fechad') || estLow.includes('conclu') || estLow.includes('finaliz') || estLow.includes('encerr');
     const isCancelled = estLow.includes('cancel');
+    const isExternalState = !isClosed && !isCancelled && isExternalArkmedsState(estado);
     const isOpen = !isClosed && !isCancelled;
     const osCat = classifyArkmedsOsCategory(os);
+    const oficina = String(os.oficina_str || '').trim();
+    const unitTag = detectHospitalUnitTag(oficina);
 
     return {
       id: os.id,
@@ -975,6 +1009,9 @@ export async function fetchRecentArkmedsWorkOrders({ limit = 1500, forceRefresh 
       isClosed,
       isOpen,
       isCancelled,
+      isExternalState,
+      oficina,
+      unitTag,
       tipoServico: os.get_tipo_servico || '',
       osCategory: osCat.key,
       osCategoryLabel: osCat.shortLabel,
@@ -1012,10 +1049,15 @@ export async function fetchRecentArkmedsWorkOrders({ limit = 1500, forceRefresh 
  */
 export async function comparePlanWithArkmedsLive({
   arkmedsPlanId = '',
+  hospitalName = '',
   localEquipments = [],
   planCreatedAt = null,
-  forceRefresh = true
+  forceRefresh = true,
+  compareMode = 'padrao' // 'padrao' | 'total'
 } = {}) {
+  const mode = compareMode === 'total' ? 'total' : 'padrao';
+  const targetUnitTag = detectHospitalUnitTag(hospitalName);
+
   // Executa sequencialmente para evitar colisão de sessão/CSRF no Django do Arkmeds
   const planResult = arkmedsPlanId
     ? await fetchArkmedsPlanEquipments(arkmedsPlanId).catch(() => null)
@@ -1023,7 +1065,12 @@ export async function comparePlanWithArkmedsLive({
   const osResult = await fetchRecentArkmedsWorkOrders({ limit: 1500, forceRefresh });
 
   const arkPlanEquipments = planResult?.equipments || [];
-  const orders = osResult?.orders || [];
+  const rawOrders = osResult?.orders || [];
+
+  // Filtra O.S. somente do hospital ativo do plano (otimiza indexação e evita misturar unidades)
+  const orders = targetUnitTag
+    ? rawOrders.filter(o => !o.unitTag || o.unitTag === targetUnitTag)
+    : rawOrders;
 
   // Indexa equipamentos do plano ao vivo do Arkmeds por tag, série e patrimônio
   const arkPlanByKey = new Map();
@@ -1108,16 +1155,45 @@ export async function comparePlanWithArkmedsLive({
       .filter(o => !o.isCancelled)
       .sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
 
-    // Prioriza O.S. das 3 frentes (Calibração, Preventiva, Segurança Elétrica) para não confundir com Corretiva/Empréstimo
-    const planOrders = matchedOrders.filter(o => ['calibracao', 'preventiva', 'seguranca'].includes(o.osCategory));
-    const ordersForCompare = planOrders.length > 0 ? planOrders : matchedOrders;
+    const hasExplicitCal = Boolean(eq.check_calibracao);
+    const hasPrev = Boolean(eq.check_preventiva);
+    const hasSeg = Boolean(eq.check_seguranca);
+    const hasCal = hasExplicitCal || (Boolean(eq.checado) && !hasPrev && !hasSeg && !isExterna);
+    const hasAnyLocalModality = hasCal || hasPrev || hasSeg;
 
     const localChecks = {
-      calibracao: Boolean(eq.check_calibracao !== undefined ? eq.check_calibracao : eq.checado),
-      preventiva: Boolean(eq.check_preventiva),
-      seguranca: Boolean(eq.check_seguranca),
-      externa: Boolean(eq.check_externa)
+      calibracao: hasCal,
+      preventiva: hasPrev,
+      seguranca: hasSeg,
+      externa: isExterna
     };
+
+    // Regras do Modo Padrão vs Modo Total:
+    // - Padrão: se bipado para 1/2/3 frentes, restringe estritamente às frentes bipadas; se pendente, apenas Cal/Prev/TSE;
+    //   se Manutenção Externa, verifica estado externo no Arkmeds.
+    // - Total: considera e exibe todas as O.S. do equipamento (incluindo corretivas, empréstimos e demais frentes).
+    let expectedCategories = ['calibracao', 'preventiva', 'seguranca'];
+    if (mode === 'total') {
+      expectedCategories = ['calibracao', 'preventiva', 'seguranca', 'corretiva', 'outros'];
+    } else if (hasAnyLocalModality && !isExterna) {
+      expectedCategories = [
+        hasCal ? 'calibracao' : null,
+        hasPrev ? 'preventiva' : null,
+        hasSeg ? 'seguranca' : null
+      ].filter(Boolean);
+    }
+
+    const allowedOrders = mode === 'total'
+      ? matchedOrders
+      : matchedOrders.filter(o => {
+          if (isExterna) {
+            return o.isExternalState || ['calibracao', 'preventiva', 'seguranca'].includes(o.osCategory);
+          }
+          return expectedCategories.includes(o.osCategory);
+        });
+
+    const planOrders = allowedOrders.filter(o => ['calibracao', 'preventiva', 'seguranca'].includes(o.osCategory));
+    const ordersForCompare = planOrders.length > 0 ? planOrders : allowedOrders;
 
     // Verifica também se a coluna "Última" do plano no Arkmeds indica execução recente
     const planUltimaMs = parseBrDateMs(arkPlanMatch?.ultimaData || '');
@@ -1127,6 +1203,19 @@ export async function comparePlanWithArkmedsLive({
 
     // Estado detalhado por frente de trabalho (Calibração | Preventiva | Teste de Segurança Elétrica)
     const buildModalityStatus = (modKey) => {
+      const hiddenByPadrao = mode === 'padrao' && hasAnyLocalModality && !isExterna && !expectedCategories.includes(modKey);
+      if (hiddenByPadrao) {
+        return {
+          modality: modKey,
+          localChecked: false,
+          arkStatus: 'sem_os',
+          hiddenByPadrao: true,
+          os: null,
+          openOs: null,
+          closedOs: null
+        };
+      }
+
       const modOrders = matchedOrders.filter(o => o.osCategory === modKey);
       const openMod = modOrders.find(o => o.isOpen) || null;
       const recentClosedMod = modOrders.find(o => o.isClosed && (o.closedMs >= recentWindowMs || o.createdMs >= recentWindowMs)) || null;
@@ -1135,16 +1224,17 @@ export async function comparePlanWithArkmedsLive({
 
       let arkStatus = 'sem_os';
       if (openMod && (!recentClosedMod || Number(openMod.id) > Number(recentClosedMod.id))) {
-        arkStatus = 'aberta';
+        arkStatus = openMod.isExternalState ? 'externa' : 'aberta';
       } else if (recentClosedMod || planMatchesMod) {
         arkStatus = 'fechada';
       }
 
-      const preferredOs = (arkStatus === 'aberta' ? openMod : (recentClosedMod || anyClosedMod || openMod)) || modOrders[0] || null;
+      const preferredOs = ((arkStatus === 'aberta' || arkStatus === 'externa') ? openMod : (recentClosedMod || anyClosedMod || openMod)) || modOrders[0] || null;
       return {
         modality: modKey,
         localChecked: localChecks[modKey],
         arkStatus,
+        hiddenByPadrao: false,
         os: preferredOs,
         openOs: openMod,
         closedOs: recentClosedMod || anyClosedMod
@@ -1157,15 +1247,31 @@ export async function comparePlanWithArkmedsLive({
       seguranca: buildModalityStatus('seguranca')
     };
 
-    // O.S. aberta mais recente vs fechada mais recente (focando nas frentes do plano)
+    // Estado de Manutenção Externa no Arkmeds
+    const externalOs = matchedOrders.find(o => o.isExternalState) || null;
+    const hasArkExternalState = Boolean(externalOs);
+
+    // O.S. aberta mais recente vs fechada mais recente dentro das ordens permitidas
     const openOs = ordersForCompare.find(o => o.isOpen) || null;
     const closedOs = ordersForCompare.find(o => o.isClosed && (o.closedMs >= recentWindowMs || o.createdMs >= recentWindowMs))
       || ordersForCompare.find(o => o.isClosed)
       || null;
-    const latestOs = ordersForCompare[0] || null;
+    const latestOs = isExterna
+      ? (externalOs || ordersForCompare[0] || matchedOrders[0] || null)
+      : (ordersForCompare[0] || null);
 
-    let osStatus = 'sem_os'; // 'fechada' | 'aberta' | 'sem_os'
-    if (openOs && (!closedOs || (Number(openOs.id) > Number(closedOs.id)))) {
+    let osStatus = 'sem_os'; // 'fechada' | 'aberta' | 'externa' | 'sem_os'
+    if (isExterna) {
+      if (hasArkExternalState) {
+        osStatus = 'externa';
+      } else if (openOs) {
+        osStatus = openOs.isExternalState ? 'externa' : 'aberta';
+      } else if (closedOs && (closedOs.closedMs >= recentWindowMs || closedOs.createdMs >= recentWindowMs)) {
+        osStatus = 'fechada';
+      }
+    } else if (hasArkExternalState && (!closedOs || Number(externalOs.id) > Number(closedOs.id))) {
+      osStatus = 'externa';
+    } else if (openOs && (!closedOs || (Number(openOs.id) > Number(closedOs.id)))) {
       osStatus = 'aberta';
     } else if (closedOs && (closedOs.closedMs >= recentWindowMs || closedOs.createdMs >= recentWindowMs || isPlanEmDiaRecente)) {
       osStatus = 'fechada';
@@ -1173,10 +1279,18 @@ export async function comparePlanWithArkmedsLive({
       osStatus = 'fechada';
     }
 
-    const corretivaOpenOs = matchedOrders.find(o => o.osCategory === 'corretiva' && o.isOpen) || null;
+    const corretivaOpenOs = mode === 'total'
+      ? (matchedOrders.find(o => o.osCategory === 'corretiva' && o.isOpen) || null)
+      : null;
 
     let comparisonStatus = 'pendente_ambos';
-    if (isBipado && osStatus === 'fechada') {
+    if (isExterna) {
+      if (hasArkExternalState) comparisonStatus = 'externa_confirmada';
+      else if (osStatus === 'fechada') comparisonStatus = 'externa_fechada';
+      else comparisonStatus = 'externa_sem_estado';
+    } else if (hasArkExternalState) {
+      comparisonStatus = 'externa_no_arkmeds';
+    } else if (isBipado && osStatus === 'fechada') {
       comparisonStatus = 'synced_done';
     } else if (isBipado && osStatus !== 'fechada') {
       comparisonStatus = 'bipado_falta_os';
@@ -1195,6 +1309,9 @@ export async function comparePlanWithArkmedsLive({
       setor: eq.setor_retirada || eq.setor || 'Geral',
       isBipado,
       isExterna,
+      hasArkExternalState,
+      externalOs,
+      expectedCategories,
       localChecks,
       conferidoPor: eq.conferidoPor || eq.usuario_calibracao || eq.tecnico || null,
       dataCheck: eq.dataCheck || eq.data_calibracao || null,
@@ -1206,7 +1323,8 @@ export async function comparePlanWithArkmedsLive({
       corretivaOpenOs,
       arkModalities,
       planOrders: planOrders.slice(0, 6),
-      totalOsFound: matchedOrders.length,
+      otherOrdersCount: matchedOrders.length - allowedOrders.length,
+      totalOsFound: allowedOrders.length,
       arkPlanState: arkPlanMatch ? {
         ultimaData: arkPlanMatch.ultimaData || '',
         vencimento: arkPlanMatch.vencimento || '',
@@ -1230,24 +1348,31 @@ export async function comparePlanWithArkmedsLive({
     bipados: items.filter(i => i.isBipado).length,
     osFechadas: items.filter(i => i.osStatus === 'fechada').length,
     osAbertas: items.filter(i => i.osStatus === 'aberta').length,
+    externas: items.filter(i => i.isExterna || i.hasArkExternalState).length,
+    externasConfirmadas: items.filter(i => i.comparisonStatus === 'externa_confirmada').length,
     syncedDone: items.filter(i => i.comparisonStatus === 'synced_done').length,
     bipadoFaltaOs: items.filter(i => i.comparisonStatus === 'bipado_falta_os').length,
     osFechadaFaltaBipar: items.filter(i => i.comparisonStatus === 'os_fechada_falta_bipar').length,
     osAbertaPendente: items.filter(i => i.comparisonStatus === 'os_aberta_pendente').length,
     pendenteAmbos: items.filter(i => i.comparisonStatus === 'pendente_ambos').length,
     newInArkmedsCount: newInArkmeds.length,
+    compareMode: mode,
+    hospitalUnitTag: targetUnitTag || null,
     byServiceType: {
       calibracao: {
         fechadas: items.filter(i => i.arkModalities.calibracao.arkStatus === 'fechada').length,
-        abertas: items.filter(i => i.arkModalities.calibracao.arkStatus === 'aberta').length
+        abertas: items.filter(i => i.arkModalities.calibracao.arkStatus === 'aberta').length,
+        externas: items.filter(i => i.arkModalities.calibracao.arkStatus === 'externa').length
       },
       preventiva: {
         fechadas: items.filter(i => i.arkModalities.preventiva.arkStatus === 'fechada').length,
-        abertas: items.filter(i => i.arkModalities.preventiva.arkStatus === 'aberta').length
+        abertas: items.filter(i => i.arkModalities.preventiva.arkStatus === 'aberta').length,
+        externas: items.filter(i => i.arkModalities.preventiva.arkStatus === 'externa').length
       },
       seguranca: {
         fechadas: items.filter(i => i.arkModalities.seguranca.arkStatus === 'fechada').length,
-        abertas: items.filter(i => i.arkModalities.seguranca.arkStatus === 'aberta').length
+        abertas: items.filter(i => i.arkModalities.seguranca.arkStatus === 'aberta').length,
+        externas: items.filter(i => i.arkModalities.seguranca.arkStatus === 'externa').length
       }
     }
   };
@@ -1256,7 +1381,10 @@ export async function comparePlanWithArkmedsLive({
     success: true,
     checkedAt: new Date().toISOString(),
     arkmedsPlanId: arkmedsPlanId || null,
-    osWindowFetched: osResult?.fetchedCount || 0,
+    compareMode: mode,
+    hospitalUnitTag: targetUnitTag || null,
+    osWindowFetched: orders.length,
+    totalOsInWindowUnfiltered: rawOrders.length,
     totalOsInArkmeds: osResult?.totalInArkmeds || 0,
     summary,
     items,

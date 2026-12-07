@@ -3300,35 +3300,44 @@ app.post('/api/arkmeds/plans/duplicate', (req, res) => handleEnableOrDuplicateAr
 // Comparação ao Vivo entre uma Planilha/Plano do Sistema e o Plano + O.S. do Arkmeds (SOMENTE LEITURA)
 app.post('/api/arkmeds/plans/compare-live', async (req, res) => {
   try {
-    const { hospitalId, planId, arkmedsPlanId, equipments, forceRefresh = true } = req.body || {};
+    const {
+      hospitalId,
+      hospitalName = '',
+      planId,
+      arkmedsPlanId,
+      equipments,
+      forceRefresh = true,
+      compareMode = 'padrao'
+    } = req.body || {};
 
-    let targetEquipments = Array.isArray(equipments) ? equipments : null;
-    let targetArkPlanId = arkmedsPlanId || '';
-    let planCreatedAt = null;
+    // Puxa no banco de dados ESTRITAMENTE o hospital e o plano selecionado (otimização e isolamento)
+    const db = readDb();
+    const targetHospId = hospitalId || db.activeHospitalId || db.hospitals?.[0]?.id;
+    const hosp = (db.hospitals || []).find(h => h.id === targetHospId) || null;
+    const localPlan = hosp?.plans?.find(p => p.id === planId) || hosp?.plans?.find(p => p.id === hosp?.activePlanId) || null;
 
-    if (!targetEquipments || !targetArkPlanId || !planCreatedAt) {
-      const db = readDb();
-      const targetHospId = hospitalId || db.activeHospitalId || db.hospitals?.[0]?.id;
-      const hosp = (db.hospitals || []).find(h => h.id === targetHospId);
-      const localPlan = hosp?.plans?.find(p => p.id === planId) || hosp?.plans?.find(p => p.id === hosp?.activePlanId);
+    const targetEquipments = localPlan
+      ? (localPlan.equipments || [])
+      : (Array.isArray(equipments) ? equipments : (hosp?.equipments || []));
 
-      if (localPlan) {
-        if (!targetEquipments) targetEquipments = localPlan.equipments || hosp?.equipments || [];
-        if (!targetArkPlanId && localPlan.arkmedsPlanId) targetArkPlanId = localPlan.arkmedsPlanId;
-        if (!planCreatedAt && localPlan.createdAt) planCreatedAt = localPlan.createdAt;
-      } else if (!targetEquipments) {
-        targetEquipments = hosp?.equipments || [];
-      }
-    }
+    const targetArkPlanId = arkmedsPlanId || localPlan?.arkmedsPlanId || '';
+    const planCreatedAt = localPlan?.createdAt || null;
+    const resolvedHospitalName = hosp?.name || hospitalName || '';
 
     const result = await comparePlanWithArkmedsLive({
       arkmedsPlanId: targetArkPlanId,
-      localEquipments: targetEquipments || [],
+      hospitalName: resolvedHospitalName,
+      localEquipments: targetEquipments,
       planCreatedAt,
-      forceRefresh
+      forceRefresh,
+      compareMode: compareMode === 'total' ? 'total' : 'padrao'
     });
 
-    res.json(result);
+    res.json({
+      ...result,
+      hospitalId: hosp?.id || targetHospId || null,
+      hospitalName: resolvedHospitalName
+    });
   } catch (err) {
     console.error('[Arkmeds] Erro na comparação ao vivo de O.S.:', err.message);
     res.status(500).json({ success: false, message: err.message });
