@@ -32,7 +32,8 @@ import {
   Package,
   Pencil,
   Plus,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Radio
 } from 'lucide-react';
 import { extractCleanSerialNumber, parseCompositeBarcode } from '../utils/gs1Parser';
 import { MODALITIES, isEquipmentChecked, getCheckMeta } from '../utils/modalities';
@@ -55,7 +56,8 @@ export default function EquipmentTable({
   onOpenSectorColors = null,
   onEditEquipment = null,
   onOpenAddEquipment = null,
-  onNavigateToAuditoria = null
+  onNavigateToAuditoria = null,
+  onNavigateToLiveCompare = null
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSector, setSelectedSector] = useState('ALL');
@@ -394,6 +396,18 @@ export default function EquipmentTable({
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-primary" />
                 <span>Ver Planilha</span>
+              </button>
+            )}
+
+            {onNavigateToLiveCompare && (
+              <button
+                type="button"
+                onClick={onNavigateToLiveCompare}
+                className="py-1.5 px-2.5 bg-success-container hover:opacity-90 text-on-success-container rounded-xl text-xs font-bold flex items-center gap-1.5 border border-success/40 transition active:scale-95"
+                title="Comparar ao vivo o fechamento das O.S. no Arkmeds com esta planilha"
+              >
+                <Radio className="w-3.5 h-3.5 animate-pulse" />
+                <span>Comparar O.S.</span>
               </button>
             )}
           </div>

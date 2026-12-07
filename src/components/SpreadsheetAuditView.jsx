@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   ShieldCheck, 
   Search, 
@@ -26,7 +26,12 @@ import {
   MapPin,
   Clock3,
   Palette,
-  GitMerge
+  GitMerge,
+  Radio,
+  ExternalLink,
+  FileText,
+  Database,
+  Check
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { getSectorColor, getEffectiveSector, getSectorBadgeStyles } from '../utils/sectorColors';
@@ -35,20 +40,113 @@ import { exportStyledEquipmentsExcel, exportStyledPontoExcel } from '../utils/ex
 export default function SpreadsheetAuditView({
   equipments = [],
   hospitalName = '',
+  hospitalId = '',
   planTitle = '',
+  activePlan = null,
+  arkmedsPlans = [],
   onRefresh,
   isRefreshing = false,
   serviceConfig = null,
   onOpenServiceConfig = null,
   sectorColors = {},
   onOpenSectorColors = null,
-  onOpenMergeModal = null
+  onOpenMergeModal = null,
+  onToggleCheck = null,
+  initialViewMode = 'equipments'
 }) {
-  const [viewMode, setViewMode] = useState('equipments'); // 'equipments' | 'ponto'
+  const [viewMode, setViewMode] = useState(initialViewMode || 'equipments'); // 'equipments' | 'ponto' | 'arkmeds_live'
   const [searchQuery, setSearchQuery] = useState('');
   const [sectorFilter, setSectorFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [technicianFilter, setTechnicianFilter] = useState('ALL');
+
+  // Estado da Comparação ao Vivo com O.S. do Arkmeds
+  const [compareArkPlanId, setCompareArkPlanId] = useState(() => activePlan?.arkmedsPlanId || '');
+  const [liveCompareData, setLiveCompareData] = useState(null);
+  const [isLoadingLiveCompare, setIsLoadingLiveCompare] = useState(false);
+  const [liveCompareError, setLiveCompareError] = useState('');
+  const [liveAutoRefresh, setLiveAutoRefresh] = useState(true);
+  const [liveFilter, setLiveFilter] = useState('ALL'); // 'ALL' | 'synced_done' | 'bipado_falta_os' | 'os_fechada_falta_bipar' | 'os_aberta_pendente' | 'pendente_ambos'
+  const [liveSearch, setLiveSearch] = useState('');
+  const [isSyncingNewItems, setIsSyncingNewItems] = useState(false);
+
+  useEffect(() => {
+    if (initialViewMode) {
+      setViewMode(initialViewMode);
+    }
+  }, [initialViewMode]);
+
+  useEffect(() => {
+    if (activePlan?.arkmedsPlanId) {
+      setCompareArkPlanId(activePlan.arkmedsPlanId);
+    }
+  }, [activePlan?.id, activePlan?.arkmedsPlanId]);
+
+  const fetchLiveComparison = async (force = true) => {
+    setIsLoadingLiveCompare(true);
+    setLiveCompareError('');
+    try {
+      const res = await fetch('/api/arkmeds/plans/compare-live', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hospitalId,
+          planId: activePlan?.id || '',
+          arkmedsPlanId: compareArkPlanId || activePlan?.arkmedsPlanId || '',
+          equipments,
+          forceRefresh: force
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setLiveCompareData(data);
+      } else {
+        setLiveCompareError(data.message || 'Erro ao comparar com o Arkmeds.');
+      }
+    } catch (err) {
+      setLiveCompareError('Falha de conexão com o Arkmeds: ' + err.message);
+    } finally {
+      setIsLoadingLiveCompare(false);
+    }
+  };
+
+  useEffect(() => {
+    if (viewMode === 'arkmeds_live') {
+      fetchLiveComparison(true);
+      if (liveAutoRefresh) {
+        const timer = setInterval(() => {
+          fetchLiveComparison(true);
+        }, 20000);
+        return () => clearInterval(timer);
+      }
+    }
+  }, [viewMode, compareArkPlanId, liveAutoRefresh, equipments.length]);
+
+  const handleSyncNewFromArkmedsPlan = async () => {
+    const targetArkId = compareArkPlanId || activePlan?.arkmedsPlanId;
+    if (!targetArkId || isSyncingNewItems) return;
+    setIsSyncingNewItems(true);
+    try {
+      const res = await fetch('/api/arkmeds/plans/enable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          planId: targetArkId,
+          planTitle: activePlan?.title || planTitle,
+          hospitalId
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (onRefresh) await onRefresh();
+        await fetchLiveComparison(true);
+      }
+    } catch (err) {
+      setLiveCompareError('Erro ao sincronizar novos aparelhos: ' + err.message);
+    } finally {
+      setIsSyncingNewItems(false);
+    }
+  };
 
   // Setores disponíveis (tanto cadastrados quanto de retirada)
   const sectors = useMemo(() => {
@@ -433,35 +531,50 @@ export default function SpreadsheetAuditView({
         </div>
       </div>
 
-      {/* Sub-Aba Seletora: Espelho de Equipamentos vs Espelho de Ponto dos Técnicos */}
-      <div className="flex items-center gap-2 bg-surface-container-low p-1.5 rounded-2xl border border-outline-variant">
+      {/* Sub-Aba Seletora: Espelho de Equipamentos vs Comparação Ao Vivo O.S. vs Espelho de Ponto */}
+      <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 bg-surface-container-low p-1.5 rounded-2xl border border-outline-variant">
         <button
           type="button"
           onClick={() => setViewMode('equipments')}
-          className={`flex-1 py-2.5 px-3.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
             viewMode === 'equipments'
               ? 'bg-surface-container text-on-surface shadow-sm ring-1 ring-primary/40'
               : 'text-on-surface-variant hover:text-on-surface'
           }`}
         >
-          <Layers className="w-4 h-4 text-primary" />
-          <span>📋 Espelho da Planilha ({equipments.length} Equipamentos)</span>
+          <Layers className="w-4 h-4 text-primary shrink-0" />
+          <span>📋 Espelho da Planilha ({equipments.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setViewMode('arkmeds_live')}
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
+            viewMode === 'arkmeds_live'
+              ? 'bg-primary text-on-primary shadow-md'
+              : 'text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          <Radio className={`w-4 h-4 shrink-0 ${viewMode === 'arkmeds_live' ? 'animate-pulse text-emerald-300' : 'text-emerald-500'}`} />
+          <span>📡 Comparação ao Vivo (O.S. Arkmeds)</span>
         </button>
 
         <button
           type="button"
           onClick={() => setViewMode('ponto')}
-          className={`flex-1 py-2.5 px-3.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
             viewMode === 'ponto'
               ? 'bg-surface-container text-on-surface shadow-sm ring-1 ring-primary/40'
               : 'text-on-surface-variant hover:text-on-surface'
           }`}
         >
-          <Clock3 className="w-4 h-4 text-primary" />
-          <span>⏱️ Espelho de Ponto & Jornada da Equipe ({pontoEntries.length} Ações)</span>
+          <Clock3 className="w-4 h-4 text-primary shrink-0" />
+          <span>⏱️ Espelho de Ponto ({pontoEntries.length})</span>
         </button>
       </div>
 
+      {viewMode !== 'arkmeds_live' && (
+      <>
       {/* Cards de Métricas e Desempenho Global */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
         {/* Total Equipamentos */}
@@ -636,6 +749,378 @@ export default function SpreadsheetAuditView({
           </div>
         </div>
       </div>
+      </>
+      )}
+
+      {/* ================= VIEW 3: COMPARAÇÃO AO VIVO COM PLANO & O.S. DO ARKMEDS ================= */}
+      {viewMode === 'arkmeds_live' && (
+        <div className="space-y-4">
+          {/* Painel de Controle da Comparação Ao Vivo */}
+          <div className="bg-surface-container border border-outline-variant rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-success-container text-on-success-container border border-success/30">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                    Ao Vivo • Somente Leitura Arkmeds
+                  </span>
+                  {liveCompareData?.checkedAt && (
+                    <span className="text-[11px] font-mono text-on-surface-variant">
+                      Atualizado às {new Date(liveCompareData.checkedAt).toLocaleTimeString('pt-BR')}
+                    </span>
+                  )}
+                </div>
+                <h3 className="font-headline text-base sm:text-lg font-extrabold text-on-surface mt-1">
+                  Acompanhamento de Fechamento de O.S. vs Bipagem
+                </h3>
+                <p className="text-xs text-on-surface-variant">
+                  Compare o que já foi bipado nesta planilha com as Ordens de Serviço (O.S.) fechadas em tempo real lá no Arkmeds.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {Array.isArray(arkmedsPlans) && arkmedsPlans.length > 0 && (
+                  <select
+                    value={compareArkPlanId}
+                    onChange={(e) => setCompareArkPlanId(e.target.value)}
+                    className="px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant text-xs font-bold text-on-surface focus:outline-none focus:border-primary max-w-xs truncate"
+                    title="Escolha qual Plano Ativo do Arkmeds deseja comparar com esta planilha"
+                  >
+                    <option value="">Comparar O.S. Gerais (Sem filtro de plano)</option>
+                    {arkmedsPlans.map(p => (
+                      <option key={p.id} value={p.id}>
+                        📋 {p.title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setLiveAutoRefresh(!liveAutoRefresh)}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
+                    liveAutoRefresh
+                      ? 'bg-success-container text-on-success-container border-success/40'
+                      : 'bg-surface-container-low text-on-surface-variant border-outline-variant'
+                  }`}
+                >
+                  <Radio className="w-3.5 h-3.5" />
+                  <span>{liveAutoRefresh ? 'Auto 20s: ON' : 'Auto 20s: OFF'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => fetchLiveComparison(true)}
+                  disabled={isLoadingLiveCompare}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-primary hover:opacity-90 text-on-primary transition flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingLiveCompare ? 'animate-spin' : ''}`} />
+                  <span>{isLoadingLiveCompare ? 'Consultando O.S...' : 'Atualizar Agora'}</span>
+                </button>
+              </div>
+            </div>
+
+            {liveCompareError && (
+              <div className="p-3 rounded-xl bg-error-container text-on-error-container text-xs font-medium flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{liveCompareError}</span>
+              </div>
+            )}
+
+            {/* Aviso caso existam novos aparelhos adicionados no Plano do Arkmeds */}
+            {liveCompareData?.newInArkmeds?.length > 0 && (
+              <div className="p-3.5 rounded-2xl bg-primary-container/50 border border-primary/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="text-xs text-on-surface">
+                  <strong className="font-extrabold">✨ +{liveCompareData.newInArkmeds.length} novos aparelhos</strong> entraram no plano do Arkmeds depois que você clonou esta planilha!
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSyncNewFromArkmedsPlan}
+                  disabled={isSyncingNewItems}
+                  className="px-3.5 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingNewItems ? 'animate-spin' : ''}`} />
+                  <span>{isSyncingNewItems ? 'Importando...' : 'Atualizar Planilha com Novos'}</span>
+                </button>
+              </div>
+            )}
+
+            {/* Cards Resumo da Comparação ao Vivo */}
+            {liveCompareData?.summary && (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setLiveFilter('synced_done')}
+                    className={`p-3 rounded-2xl border text-left transition ${
+                      liveFilter === 'synced_done' ? 'border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-500/10' : 'bg-surface-container-low border-outline-variant'
+                    }`}
+                  >
+                    <span className="text-[10px] font-bold uppercase text-emerald-500 block">✅ Tudo Fechado (2/2)</span>
+                    <span className="font-display text-2xl font-black text-on-surface font-mono tabular-nums">
+                      {liveCompareData.summary.syncedDone}
+                    </span>
+                    <span className="text-[10px] text-on-surface-variant block">Bipado + O.S. Fechada</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setLiveFilter('bipado_falta_os')}
+                    className={`p-3 rounded-2xl border text-left transition ${
+                      liveFilter === 'bipado_falta_os' ? 'border-amber-500 ring-2 ring-amber-500/30 bg-amber-500/10' : 'bg-surface-container-low border-outline-variant'
+                    }`}
+                  >
+                    <span className="text-[10px] font-bold uppercase text-amber-500 block">🟡 Falta Fechar O.S.</span>
+                    <span className="font-display text-2xl font-black text-on-surface font-mono tabular-nums">
+                      {liveCompareData.summary.bipadoFaltaOs}
+                    </span>
+                    <span className="text-[10px] text-on-surface-variant block">Já bipado, fechar no Arkmeds</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setLiveFilter('os_fechada_falta_bipar')}
+                    className={`p-3 rounded-2xl border text-left transition ${
+                      liveFilter === 'os_fechada_falta_bipar' ? 'border-blue-500 ring-2 ring-blue-500/30 bg-blue-500/10' : 'bg-surface-container-low border-outline-variant'
+                    }`}
+                  >
+                    <span className="text-[10px] font-bold uppercase text-blue-400 block">🔵 O.S. Fechada lá</span>
+                    <span className="font-display text-2xl font-black text-on-surface font-mono tabular-nums">
+                      {liveCompareData.summary.osFechadaFaltaBipar}
+                    </span>
+                    <span className="text-[10px] text-on-surface-variant block">Falta bipar na planilha</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setLiveFilter('os_aberta_pendente')}
+                    className={`p-3 rounded-2xl border text-left transition ${
+                      liveFilter === 'os_aberta_pendente' ? 'border-orange-500 ring-2 ring-orange-500/30 bg-orange-500/10' : 'bg-surface-container-low border-outline-variant'
+                    }`}
+                  >
+                    <span className="text-[10px] font-bold uppercase text-orange-400 block">🔓 O.S. Aberta</span>
+                    <span className="font-display text-2xl font-black text-on-surface font-mono tabular-nums">
+                      {liveCompareData.summary.osAbertas}
+                    </span>
+                    <span className="text-[10px] text-on-surface-variant block">Aguardando execução</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setLiveFilter('ALL')}
+                    className={`p-3 rounded-2xl border text-left transition col-span-2 sm:col-span-1 ${
+                      liveFilter === 'ALL' ? 'border-primary ring-2 ring-primary/30 bg-primary-container/30' : 'bg-surface-container-low border-outline-variant'
+                    }`}
+                  >
+                    <span className="text-[10px] font-bold uppercase text-primary block">📊 Progresso O.S.</span>
+                    <span className="font-display text-2xl font-black text-on-surface font-mono tabular-nums">
+                      {liveCompareData.summary.total > 0
+                        ? Math.round((liveCompareData.summary.osFechadas / liveCompareData.summary.total) * 100)
+                        : 0}%
+                    </span>
+                    <span className="text-[10px] text-on-surface-variant block">
+                      {liveCompareData.summary.osFechadas}/{liveCompareData.summary.total} O.S. fechadas
+                    </span>
+                  </button>
+                </div>
+
+                {/* Barra de Filtro e Busca na Comparação */}
+                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={liveSearch}
+                      onChange={(e) => setLiveSearch(e.target.value)}
+                      placeholder="Buscar por Tag/IDEC, Série, Equipamento, Setor ou Nº da O.S...."
+                      className="w-full pl-10 pr-4 py-2 bg-surface-container-low border border-outline-variant rounded-xl text-xs text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <select
+                    value={liveFilter}
+                    onChange={(e) => setLiveFilter(e.target.value)}
+                    className="px-3 py-2 bg-surface-container-low border border-outline-variant rounded-xl text-xs font-bold text-on-surface focus:outline-none focus:border-primary"
+                  >
+                    <option value="ALL">Todos ({liveCompareData.summary.total})</option>
+                    <option value="synced_done">✅ Tudo Fechado ({liveCompareData.summary.syncedDone})</option>
+                    <option value="bipado_falta_os">🟡 Bipado • Falta Fechar O.S. ({liveCompareData.summary.bipadoFaltaOs})</option>
+                    <option value="os_fechada_falta_bipar">🔵 O.S. Fechada • Falta Bipar ({liveCompareData.summary.osFechadaFaltaBipar})</option>
+                    <option value="os_aberta_pendente">🔓 O.S. Aberta ({liveCompareData.summary.osAbertaPendente})</option>
+                    <option value="pendente_ambos">⏳ Pendente nos Dois ({liveCompareData.summary.pendenteAmbos})</option>
+                  </select>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Tabela Comparativa Lado a Lado */}
+          <div className="bg-surface-container rounded-2xl border border-outline-variant shadow-sm overflow-hidden">
+            {isLoadingLiveCompare && !liveCompareData ? (
+              <div className="py-16 text-center space-y-3">
+                <RefreshCw className="w-8 h-8 text-primary animate-spin mx-auto" />
+                <p className="text-xs sm:text-sm font-bold text-on-surface">
+                  Consultando O.S. e comparando ao vivo com o Arkmeds...
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto max-h-[68vh]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="sticky top-0 z-20 bg-surface-container-high text-on-surface font-extrabold uppercase text-[10px] tracking-wider border-b border-outline-variant">
+                    <tr>
+                      <th className="py-3 px-3">Equipamento / Tag / Setor</th>
+                      <th className="py-3 px-3 text-center">Bipagem (Aqui)</th>
+                      <th className="py-3 px-3 text-center">O.S. no Arkmeds</th>
+                      <th className="py-3 px-3">Nº O.S. & Datas</th>
+                      <th className="py-3 px-3 text-center">Comparação</th>
+                      <th className="py-3 px-3 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline-variant">
+                    {(liveCompareData?.items || [])
+                      .filter(it => liveFilter === 'ALL' || it.comparisonStatus === liveFilter)
+                      .filter(it => {
+                        const q = liveSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          it.tag.toLowerCase().includes(q) ||
+                          it.serie.toLowerCase().includes(q) ||
+                          it.equipamento.toLowerCase().includes(q) ||
+                          it.setor.toLowerCase().includes(q) ||
+                          (it.latestOs?.numero || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((it, idx) => {
+                        const os = it.latestOs || it.openOs || it.closedOs;
+                        return (
+                          <tr key={it.equipmentId || idx} className="hover:bg-surface-container-low transition-colors">
+                            <td className="py-2.5 px-3">
+                              <div className="font-bold text-on-surface truncate max-w-[240px]">{it.equipamento}</div>
+                              <div className="flex items-center gap-1.5 mt-0.5 text-[11px] font-mono text-on-surface-variant flex-wrap">
+                                <span className="px-1.5 py-0.2 rounded bg-primary-container text-on-primary-container font-bold">
+                                  {it.tag || 'N/A'}
+                                </span>
+                                {it.serie && <span>NS: {it.serie}</span>}
+                                <span className="font-sans">• {it.setor}</span>
+                              </div>
+                            </td>
+
+                            <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                              {it.isBipado ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-success-container text-on-success-container">
+                                  <Check className="w-3 h-3" />
+                                  {it.isExterna ? 'Manut. Ext.' : 'Bipado OK'}
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface-container-high text-on-surface-variant">
+                                  <Clock className="w-3 h-3" />
+                                  Pendente
+                                </span>
+                              )}
+                            </td>
+
+                            <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                              {it.osStatus === 'fechada' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                  🔒 Fechada
+                                </span>
+                              ) : it.osStatus === 'aberta' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-500/20 text-orange-400 border border-orange-500/30">
+                                  🔓 {os?.estado || 'Aberta'}
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-container-high text-on-surface-variant">
+                                  Sem O.S. no ciclo
+                                </span>
+                              )}
+                            </td>
+
+                            <td className="py-2.5 px-3 text-[11px]">
+                              {os ? (
+                                <div>
+                                  <div className="font-mono font-bold text-on-surface">
+                                    O.S. #{os.numero} <span className="font-sans font-normal text-on-surface-variant">({os.tipoServico})</span>
+                                  </div>
+                                  <div className="text-[10px] text-on-surface-variant">
+                                    {os.dataConclusao ? `Concluída: ${os.dataConclusao}` : `Aberta: ${os.dataCriacao}`}
+                                    {os.responsavel ? ` • ${os.responsavel}` : ''}
+                                  </div>
+                                </div>
+                              ) : it.arkPlanState?.ultimaData ? (
+                                <div className="text-[10px] text-on-surface-variant">
+                                  Plano Arkmeds: <strong className="text-on-surface">{it.arkPlanState.estado}</strong> (Última: {it.arkPlanState.ultimaData})
+                                </div>
+                              ) : (
+                                <span className="text-on-surface-variant">—</span>
+                              )}
+                            </td>
+
+                            <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                              {it.comparisonStatus === 'synced_done' && (
+                                <span className="text-[10px] font-black text-emerald-400">✅ Sincronizado (2/2)</span>
+                              )}
+                              {it.comparisonStatus === 'bipado_falta_os' && (
+                                <span className="text-[10px] font-black text-amber-400">🟡 Fechar O.S. lá</span>
+                              )}
+                              {it.comparisonStatus === 'os_fechada_falta_bipar' && (
+                                <span className="text-[10px] font-black text-blue-400">🔵 Falta bipar aqui</span>
+                              )}
+                              {it.comparisonStatus === 'os_aberta_pendente' && (
+                                <span className="text-[10px] font-bold text-orange-400">🟠 Em andamento</span>
+                              )}
+                              {it.comparisonStatus === 'pendente_ambos' && (
+                                <span className="text-[10px] font-medium text-on-surface-variant">⏳ Pendente</span>
+                              )}
+                            </td>
+
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                {!it.isBipado && onToggleCheck && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await onToggleCheck(it.equipmentId);
+                                      setTimeout(() => fetchLiveComparison(false), 350);
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-primary text-on-primary text-[10px] font-bold hover:opacity-90 transition"
+                                    title="Confirmar baixa/bipagem aqui no sistema"
+                                  >
+                                    ✓ Dar Baixa
+                                  </button>
+                                )}
+                                {os?.pdfUrl && (
+                                  <a
+                                    href={os.pdfUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="p-1.5 rounded-lg bg-surface-container-high hover:bg-primary-container text-on-surface border border-outline-variant transition"
+                                    title="Abrir PDF da O.S."
+                                  >
+                                    <FileText className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                                {os?.visualUrl && (
+                                  <a
+                                    href={os.visualUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="p-1.5 rounded-lg bg-surface-container-high hover:bg-primary-container text-on-surface border border-outline-variant transition"
+                                    title="Ver O.S. no Arkmeds"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ================= VIEW 1: ESPELHO DA PLANILHA (EQUIPAMENTOS) ================= */}
       {viewMode === 'equipments' && (

@@ -804,6 +804,7 @@ export async function fetchArkmedsPlanEquipments(planId) {
       let ultimaData = '';
       let frequencia = '';
       let estado = 'Ativo';
+      let conformidade = '';
 
       for (const row of tableRows) {
         const cells = [...row[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(c => c[1].replace(/<[^>]+>/g, '').trim());
@@ -813,6 +814,7 @@ export async function fetchArkmedsPlanEquipments(planId) {
           vencimento = cells[3] || '';
           tipoServico = cells[4] || '';
           estado = cells[5] || 'Em dia';
+          conformidade = cells[6] || '';
         }
       }
 
@@ -855,6 +857,8 @@ export async function fetchArkmedsPlanEquipments(planId) {
         frequencia,
         ultimaData,
         vencimento,
+        estadoArkmeds: estado,
+        conformidadeArkmeds: conformidade,
         observacao: `Plano Arkmeds (ID: ${planId}) • ${tipoServico || 'Calibração'}`,
         origem: 'arkmeds'
       });
@@ -867,5 +871,293 @@ export async function fetchArkmedsPlanEquipments(planId) {
     planId: String(planId),
     totalEquipments: equipments.length,
     equipments
+  };
+}
+
+// ---------------- COMPARAÇÃO AO VIVO COM ORDENS DE SERVIÇO (O.S.) DO ARKMEDS ---------------- //
+
+let cachedRecentOs = null;
+let cachedRecentOsTime = 0;
+
+function parseBrDateMs(dateStr) {
+  if (!dateStr) return 0;
+  const m = String(dateStr).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+  if (!m) return 0;
+  const day = parseInt(m[1], 10);
+  const month = parseInt(m[2], 10) - 1;
+  const year = parseInt(m[3], 10);
+  const hh = parseInt(m[4] || '0', 10);
+  const mm = parseInt(m[5] || '0', 10);
+  const ss = parseInt(m[6] || '0', 10);
+  return new Date(year, month, day, hh, mm, ss).getTime();
+}
+
+/**
+ * Busca as Ordens de Serviço (O.S.) mais recentes diretamente do Arkmeds (SOMENTE LEITURA)
+ */
+export async function fetchRecentArkmedsWorkOrders({ limit = 1200, forceRefresh = false } = {}) {
+  const now = Date.now();
+  if (!forceRefresh && cachedRecentOs && (now - cachedRecentOsTime) < 12 * 1000) {
+    return cachedRecentOs;
+  }
+
+  const session = await getArkmedsSession();
+  const headers = {
+    'Cookie': session,
+    'X-Requested-With': 'XMLHttpRequest',
+    'Referer': `${BASE_URL}/ordem_servico/`,
+    'User-Agent': 'Mozilla/5.0 (CalibraCheck-Arkmeds-Integration/1.0)'
+  };
+
+  // Descobre o total de registros para buscar o bloco mais recente (fim da lista)
+  const headRes = await fetch(`${BASE_URL}/ordem_servico/apis/ordem_servico_list/?draw=1&start=0&length=1`, { headers });
+  if (!headRes.ok) {
+    throw new Error(`Falha ao consultar O.S. no Arkmeds (Status ${headRes.status})`);
+  }
+  const headJson = await headRes.json();
+  const total = Number(headJson.recordsTotal || 0);
+  const safeLimit = Math.min(Math.max(100, Number(limit) || 1000), 2000);
+  const start = Math.max(0, total - safeLimit);
+
+  const listRes = await fetch(`${BASE_URL}/ordem_servico/apis/ordem_servico_list/?draw=2&start=${start}&length=${safeLimit}`, { headers });
+  if (!listRes.ok) {
+    throw new Error(`Falha ao listar últimas O.S. no Arkmeds (Status ${listRes.status})`);
+  }
+  const listJson = await listRes.json();
+
+  const orders = (listJson.data || []).map(os => {
+    const estado = String(os.estado_str || '').trim();
+    const estLow = estado.toLowerCase();
+    const isClosed = estLow.includes('fechad') || estLow.includes('conclu') || estLow.includes('finaliz') || estLow.includes('encerr');
+    const isCancelled = estLow.includes('cancel');
+    const isOpen = !isClosed && !isCancelled;
+
+    return {
+      id: os.id,
+      numero: String(os.numero || os.id || ''),
+      estado,
+      isClosed,
+      isOpen,
+      isCancelled,
+      tipoServico: os.get_tipo_servico || '',
+      equipamentoId: os.equipamento ? String(os.equipamento) : '',
+      equipText: String(os.get_equipamento || '').trim(),
+      responsavel: String(os.responsavel_str || os.get_resp_tecnico?.nome || '').trim(),
+      executor: String(os.executor_str || '').trim(),
+      problema: os.problema_str || '',
+      dataCriacao: os.data_criacao_str || '',
+      dataConclusao: os.data_conclusao_str || '',
+      createdMs: parseBrDateMs(os.data_criacao_str),
+      closedMs: parseBrDateMs(os.data_conclusao_str),
+      pdfUrl: os.print_url ? `${BASE_URL}${os.print_url}` : null,
+      visualUrl: `${BASE_URL}/ordem_servico/visual/${os.id}/`
+    };
+  });
+
+  // Mais recentes primeiro
+  orders.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+
+  cachedRecentOs = {
+    success: true,
+    totalInArkmeds: total,
+    fetchedCount: orders.length,
+    fetchedAt: new Date().toISOString(),
+    orders
+  };
+  cachedRecentOsTime = now;
+
+  return cachedRecentOs;
+}
+
+/**
+ * Compara ao vivo uma planilha/plano do sistema com o Plano Ativo e Ordens de Serviço (O.S.) do Arkmeds
+ */
+export async function comparePlanWithArkmedsLive({
+  arkmedsPlanId = '',
+  localEquipments = [],
+  planCreatedAt = null,
+  forceRefresh = true
+} = {}) {
+  // Executa sequencialmente para evitar colisão de sessão/CSRF no Django do Arkmeds
+  const planResult = arkmedsPlanId
+    ? await fetchArkmedsPlanEquipments(arkmedsPlanId).catch(() => null)
+    : null;
+  const osResult = await fetchRecentArkmedsWorkOrders({ limit: 1200, forceRefresh });
+
+  const arkPlanEquipments = planResult?.equipments || [];
+  const orders = osResult?.orders || [];
+
+  // Indexa equipamentos do plano ao vivo do Arkmeds por tag, série e patrimônio
+  const arkPlanByKey = new Map();
+  for (const ae of arkPlanEquipments) {
+    const keys = [ae.arkmedsId, ae.tag, ae.serie, ae.patrimonio]
+      .filter(Boolean)
+      .map(k => String(k).trim().toLowerCase());
+    for (const k of keys) {
+      if (!arkPlanByKey.has(k)) arkPlanByKey.set(k, ae);
+    }
+  }
+
+  // Indexa O.S. recentes por equipamentoId e por tokens (tag/serie contidos em equipText)
+  const osByEquipId = new Map();
+  const tokenizedOrders = orders.map(os => {
+    if (os.equipamentoId) {
+      if (!osByEquipId.has(os.equipamentoId)) osByEquipId.set(os.equipamentoId, []);
+      osByEquipId.get(os.equipamentoId).push(os);
+    }
+    return {
+      os,
+      upperText: ` ${os.equipText.toUpperCase()} `
+    };
+  });
+
+  // Referência temporal mínima (30 dias antes da criação do plano, ou últimos 60 dias)
+  const createdTime = planCreatedAt ? new Date(planCreatedAt).getTime() : 0;
+  const recentWindowMs = createdTime > 0
+    ? createdTime - (30 * 24 * 60 * 60 * 1000)
+    : Date.now() - (60 * 24 * 60 * 60 * 1000);
+
+  const localKeysSet = new Set();
+
+  const items = localEquipments.map(eq => {
+    const isBipado = Boolean(
+      eq.checado || eq.check_calibracao || eq.check_preventiva || eq.check_seguranca || eq.check_externa
+    );
+    const isExterna = Boolean(eq.check_externa);
+
+    const eqKeys = [eq.arkmedsId, eq.tag, eq.serie, eq.patrimonio, eq.codigoBarras]
+      .filter(Boolean)
+      .map(k => String(k).trim());
+
+    eqKeys.forEach(k => localKeysSet.add(k.toLowerCase()));
+
+    // 1. Localiza item equivalente no plano vivo do Arkmeds
+    let arkPlanMatch = null;
+    for (const k of eqKeys) {
+      const m = arkPlanByKey.get(k.toLowerCase());
+      if (m) {
+        arkPlanMatch = m;
+        break;
+      }
+    }
+
+    // 2. Localiza O.S. recentes do equipamento no Arkmeds
+    const matchedOrdersMap = new Map();
+    const effectiveArkId = eq.arkmedsId || arkPlanMatch?.arkmedsId || '';
+    if (effectiveArkId && osByEquipId.has(String(effectiveArkId))) {
+      for (const os of osByEquipId.get(String(effectiveArkId))) {
+        matchedOrdersMap.set(os.id, os);
+      }
+    }
+
+    const searchTerms = [eq.tag, eq.serie, eq.patrimonio]
+      .filter(t => t && String(t).trim().length >= 3 && String(t).trim().toUpperCase() !== 'N/A')
+      .map(t => String(t).trim().toUpperCase());
+
+    if (searchTerms.length > 0) {
+      for (const entry of tokenizedOrders) {
+        if (matchedOrdersMap.has(entry.os.id)) continue;
+        for (const term of searchTerms) {
+          if (entry.upperText.includes(` ${term} `) || entry.upperText.includes(term)) {
+            matchedOrdersMap.set(entry.os.id, entry.os);
+            break;
+          }
+        }
+      }
+    }
+
+    const matchedOrders = Array.from(matchedOrdersMap.values())
+      .filter(o => !o.isCancelled)
+      .sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+
+    // O.S. aberta mais recente vs fechada mais recente
+    const openOs = matchedOrders.find(o => o.isOpen) || null;
+    const closedOs = matchedOrders.find(o => o.isClosed) || null;
+    const latestOs = matchedOrders[0] || null;
+
+    // Verifica também se a coluna "Última" do plano no Arkmeds indica execução recente
+    const planUltimaMs = parseBrDateMs(arkPlanMatch?.ultimaData || '');
+    const planEstadoLow = String(arkPlanMatch?.estadoArkmeds || '').toLowerCase();
+    const isPlanEmDiaRecente = Boolean(planEstadoLow.includes('dia') && planUltimaMs >= recentWindowMs);
+
+    let osStatus = 'sem_os'; // 'fechada' | 'aberta' | 'sem_os'
+    if (openOs && (!closedOs || (Number(openOs.id) > Number(closedOs.id)))) {
+      osStatus = 'aberta';
+    } else if (closedOs && (closedOs.closedMs >= recentWindowMs || closedOs.createdMs >= recentWindowMs || isPlanEmDiaRecente)) {
+      osStatus = 'fechada';
+    } else if (isPlanEmDiaRecente) {
+      osStatus = 'fechada';
+    } else if (closedOs) {
+      // Há uma O.S. fechada anterior; se nenhuma aberta existe, exibimos como referência se recente
+      osStatus = closedOs.closedMs >= recentWindowMs ? 'fechada' : 'sem_os';
+    }
+
+    let comparisonStatus = 'pendente_ambos';
+    if (isBipado && osStatus === 'fechada') {
+      comparisonStatus = 'synced_done';
+    } else if (isBipado && osStatus !== 'fechada') {
+      comparisonStatus = 'bipado_falta_os';
+    } else if (!isBipado && osStatus === 'fechada') {
+      comparisonStatus = 'os_fechada_falta_bipar';
+    } else if (!isBipado && osStatus === 'aberta') {
+      comparisonStatus = 'os_aberta_pendente';
+    }
+
+    return {
+      equipmentId: eq.id,
+      tag: eq.tag || eq.codigoBarras || '',
+      serie: eq.serie || '',
+      equipamento: eq.equipamento || '',
+      setor: eq.setor_retirada || eq.setor || 'Geral',
+      isBipado,
+      isExterna,
+      conferidoPor: eq.conferidoPor || eq.usuario_calibracao || eq.tecnico || null,
+      dataCheck: eq.dataCheck || eq.data_calibracao || null,
+      osStatus,
+      comparisonStatus,
+      latestOs: latestOs || null,
+      openOs: openOs || null,
+      closedOs: closedOs || null,
+      totalOsFound: matchedOrders.length,
+      arkPlanState: arkPlanMatch ? {
+        ultimaData: arkPlanMatch.ultimaData || '',
+        vencimento: arkPlanMatch.vencimento || '',
+        estado: arkPlanMatch.estadoArkmeds || '',
+        conformidade: arkPlanMatch.conformidadeArkmeds || '',
+        tipoServico: arkPlanMatch.tipoServico || ''
+      } : null
+    };
+  });
+
+  // Detecta novos equipamentos que entraram no plano ativo do Arkmeds e ainda não estão na planilha clonada
+  const newInArkmeds = arkPlanEquipments.filter(ae => {
+    const keys = [ae.tag, ae.serie, ae.patrimonio, ae.codigoBarras]
+      .filter(Boolean)
+      .map(k => String(k).trim().toLowerCase());
+    return !keys.some(k => localKeysSet.has(k));
+  });
+
+  const summary = {
+    total: items.length,
+    bipados: items.filter(i => i.isBipado).length,
+    osFechadas: items.filter(i => i.osStatus === 'fechada').length,
+    osAbertas: items.filter(i => i.osStatus === 'aberta').length,
+    syncedDone: items.filter(i => i.comparisonStatus === 'synced_done').length,
+    bipadoFaltaOs: items.filter(i => i.comparisonStatus === 'bipado_falta_os').length,
+    osFechadaFaltaBipar: items.filter(i => i.comparisonStatus === 'os_fechada_falta_bipar').length,
+    osAbertaPendente: items.filter(i => i.comparisonStatus === 'os_aberta_pendente').length,
+    pendenteAmbos: items.filter(i => i.comparisonStatus === 'pendente_ambos').length,
+    newInArkmedsCount: newInArkmeds.length
+  };
+
+  return {
+    success: true,
+    checkedAt: new Date().toISOString(),
+    arkmedsPlanId: arkmedsPlanId || null,
+    osWindowFetched: osResult?.fetchedCount || 0,
+    totalOsInArkmeds: osResult?.totalInArkmeds || 0,
+    summary,
+    items,
+    newInArkmeds
   };
 }

@@ -266,6 +266,7 @@ export default function App() {
   const [arkmedsAutoPrompt, setArkmedsAutoPrompt] = useState(null);
   const [arkmedsPlans, setArkmedsPlans] = useState([]);
   const [planningInitialSubTab, setPlanningInitialSubTab] = useState('planos');
+  const [auditInitialViewMode, setAuditInitialViewMode] = useState('equipments');
 
   // Sincronização automática contínua dos planos ativos do Arkmeds em segundo plano
   useEffect(() => {
@@ -2442,13 +2443,18 @@ export default function App() {
           <SpreadsheetAuditView
             equipments={equipments}
             hospitalName={activeHospital?.name}
+            hospitalId={activeHospitalId}
             planTitle={activeSheetName}
+            activePlan={currentActivePlan}
+            arkmedsPlans={arkmedsPlans}
             onRefresh={syncWithServer}
             serviceConfig={serviceConfig}
             onOpenServiceConfig={() => setServiceConfigModal({ isOpen: true, isInitialSetup: false })}
             sectorColors={sectorColors}
             onOpenSectorColors={() => setIsSectorColorModalOpen(true)}
             onOpenMergeModal={() => setIsMergeModalOpen(true)}
+            onToggleCheck={handleToggleCheck}
+            initialViewMode={auditInitialViewMode}
           />
         ) : activeMainTab === 'planejamento' ? (
           <MonthlyPlanningTab
@@ -2468,6 +2474,12 @@ export default function App() {
             }}
             onNavigateToAuditoria={() => {
               setPlanningInitialSubTab('planos');
+              setAuditInitialViewMode('equipments');
+              setActiveMainTab('auditoria');
+            }}
+            onNavigateToLiveCompare={() => {
+              setPlanningInitialSubTab('planos');
+              setAuditInitialViewMode('arkmeds_live');
               setActiveMainTab('auditoria');
             }}
             onNavigateToScanner={() => {
@@ -2659,7 +2671,14 @@ export default function App() {
               onOpenSectorColors={() => setIsSectorColorModalOpen(true)}
               onEditEquipment={(eq) => setEditEquipmentModal({ isOpen: true, equipment: eq })}
               onOpenAddEquipment={(targetPlanId, code, mode) => setAddEquipmentModal({ isOpen: true, planId: activePlanId, initialCode: code || '', initialMode: mode || 'manual' })}
-              onNavigateToAuditoria={() => setActiveMainTab('auditoria')}
+              onNavigateToAuditoria={() => {
+                setAuditInitialViewMode('equipments');
+                setActiveMainTab('auditoria');
+              }}
+              onNavigateToLiveCompare={() => {
+                setAuditInitialViewMode('arkmeds_live');
+                setActiveMainTab('auditoria');
+              }}
             />
 
           </div>

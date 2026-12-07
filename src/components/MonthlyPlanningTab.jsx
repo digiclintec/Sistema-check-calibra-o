@@ -36,7 +36,8 @@ import {
   RotateCcw,
   ShieldCheck,
   Copy,
-  Eye
+  Eye,
+  Radio
 } from 'lucide-react';
 import { parseEquipmentFile } from '../utils/fileEquipmentParser.js';
 
@@ -59,6 +60,7 @@ export default function MonthlyPlanningTab({
   onEditEquipment,
   onNavigateToConferencia,
   onNavigateToAuditoria,
+  onNavigateToLiveCompare,
   onRefreshData,
   activeHospitalId,
   initialSubTab = 'planos',
@@ -80,6 +82,35 @@ export default function MonthlyPlanningTab({
   const [arkmedsLoadError, setArkmedsLoadError] = useState('');
   const [arkmedsLastSynced, setArkmedsLastSynced] = useState(null);
   const [enablingPlanId, setEnablingPlanId] = useState(null);
+
+  // Clona qualquer plano local ativo dentro do sistema para uma nova planilha independente
+  const [cloningLocalPlanId, setCloningLocalPlanId] = useState(null);
+  const handleCloneLocalPlan = async (plan) => {
+    if (!plan?.id) return;
+    setCloningLocalPlanId(plan.id);
+    try {
+      const res = await fetch('/api/plans/clone', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hospitalId: activeHospitalId,
+          planId: plan.id,
+          resetChecks: true
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        alert(data.message || 'Falha ao clonar plano.');
+        return;
+      }
+      if (onRefreshData) await onRefreshData();
+      if (onSwitchPlan && data.plan) onSwitchPlan(data.plan.id);
+    } catch (err) {
+      alert('Erro ao clonar plano: ' + err.message);
+    } finally {
+      setCloningLocalPlanId(null);
+    }
+  };
 
   // Modal de Pré-visualização dos Aparelhos dentro de um Plano Arkmeds
   const [previewArkPlan, setPreviewArkPlan] = useState(null);
@@ -978,6 +1009,32 @@ export default function MonthlyPlanningTab({
                               >
                                 <Plus className="w-3.5 h-3.5 text-emerald-500" />
                                 <span>+ Equipamento</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => handleCloneLocalPlan(plan)}
+                              disabled={cloningLocalPlanId === plan.id}
+                              className="py-2 px-3 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:hover:bg-purple-900/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/80 rounded-xl text-xs font-bold transition flex items-center gap-1 disabled:opacity-50"
+                              title="Clonar este plano ativo em uma nova planilha limpa"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>{cloningLocalPlanId === plan.id ? 'Clonando...' : 'Clonar Planilha'}</span>
+                            </button>
+
+                            {onNavigateToLiveCompare && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onSwitchPlan) onSwitchPlan(plan.id);
+                                  onNavigateToLiveCompare();
+                                }}
+                                className="py-2 px-3 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80 rounded-xl text-xs font-bold transition flex items-center gap-1"
+                                title="Comparar ao vivo quais O.S. já foram fechadas no Arkmeds para este plano"
+                              >
+                                <Radio className="w-3.5 h-3.5 text-emerald-500" />
+                                <span>Comparar O.S.</span>
                               </button>
                             )}
                           </>

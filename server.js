@@ -15,7 +15,8 @@ import {
   syncArkmedsEquipments,
   listArkmedsPlans,
   fetchArkmedsPlanEquipments,
-  searchArkmedsEquipmentUniversal
+  searchArkmedsEquipmentUniversal,
+  comparePlanWithArkmedsLive
 } from './server/arkmedsService.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -3295,6 +3296,119 @@ async function handleEnableOrDuplicateArkmedsPlan(req, res, forceDuplicate = fal
 
 app.post('/api/arkmeds/plans/enable', (req, res) => handleEnableOrDuplicateArkmedsPlan(req, res, false));
 app.post('/api/arkmeds/plans/duplicate', (req, res) => handleEnableOrDuplicateArkmedsPlan(req, res, true));
+
+// Comparação ao Vivo entre uma Planilha/Plano do Sistema e o Plano + O.S. do Arkmeds (SOMENTE LEITURA)
+app.post('/api/arkmeds/plans/compare-live', async (req, res) => {
+  try {
+    const { hospitalId, planId, arkmedsPlanId, equipments, forceRefresh = true } = req.body || {};
+
+    let targetEquipments = Array.isArray(equipments) ? equipments : null;
+    let targetArkPlanId = arkmedsPlanId || '';
+    let planCreatedAt = null;
+
+    if (!targetEquipments || !targetArkPlanId || !planCreatedAt) {
+      const db = readDb();
+      const targetHospId = hospitalId || db.activeHospitalId || db.hospitals?.[0]?.id;
+      const hosp = (db.hospitals || []).find(h => h.id === targetHospId);
+      const localPlan = hosp?.plans?.find(p => p.id === planId) || hosp?.plans?.find(p => p.id === hosp?.activePlanId);
+
+      if (localPlan) {
+        if (!targetEquipments) targetEquipments = localPlan.equipments || hosp?.equipments || [];
+        if (!targetArkPlanId && localPlan.arkmedsPlanId) targetArkPlanId = localPlan.arkmedsPlanId;
+        if (!planCreatedAt && localPlan.createdAt) planCreatedAt = localPlan.createdAt;
+      } else if (!targetEquipments) {
+        targetEquipments = hosp?.equipments || [];
+      }
+    }
+
+    const result = await comparePlanWithArkmedsLive({
+      arkmedsPlanId: targetArkPlanId,
+      localEquipments: targetEquipments || [],
+      planCreatedAt,
+      forceRefresh
+    });
+
+    res.json(result);
+  } catch (err) {
+    console.error('[Arkmeds] Erro na comparação ao vivo de O.S.:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Clona qualquer plano local ativo dentro do sistema para uma nova planilha de conferência
+app.post('/api/plans/clone', (req, res) => {
+  try {
+    const { hospitalId, planId, customTitle, resetChecks = true } = req.body || {};
+    const db = readDb();
+    const targetHospId = hospitalId || db.activeHospitalId || db.hospitals?.[0]?.id;
+    const hosp = (db.hospitals || []).find(h => h.id === targetHospId);
+
+    if (!hosp) {
+      return res.status(404).json({ success: false, message: 'Hospital não encontrado.' });
+    }
+
+    hosp.plans = hosp.plans || [];
+    const sourcePlan = hosp.plans.find(p => p.id === planId) || hosp.plans.find(p => p.id === hosp.activePlanId);
+    if (!sourcePlan) {
+      return res.status(404).json({ success: false, message: 'Plano de origem não encontrado.' });
+    }
+
+    const newId = `plan_clone_${Date.now()}`;
+    const newTitle = (customTitle && customTitle.trim()) ? customTitle.trim() : `${sourcePlan.title} (Clone)`;
+    const clonedEquipments = (sourcePlan.equipments || []).map((eq, idx) => ({
+      ...eq,
+      id: `${newId}_eq_${idx + 1}`,
+      ...(resetChecks ? {
+        checado: false,
+        check_calibracao: false,
+        data_calibracao: null,
+        usuario_calibracao: null,
+        check_preventiva: false,
+        data_preventiva: null,
+        usuario_preventiva: null,
+        check_seguranca: false,
+        data_seguranca: null,
+        usuario_seguranca: null,
+        check_externa: false,
+        data_externa: null,
+        usuario_externa: null,
+        motivo_externa: null,
+        dataCheck: null,
+        conferidoPor: null,
+        tecnico: null
+      } : {})
+    }));
+
+    const clonedPlan = {
+      ...sourcePlan,
+      id: newId,
+      title: newTitle,
+      status: 'em_andamento',
+      dataEncerramento: null,
+      encerradoPor: null,
+      equipments: clonedEquipments,
+      clonedFromPlanId: sourcePlan.id,
+      createdAt: new Date().toISOString(),
+      lastUpdated: Date.now()
+    };
+
+    hosp.plans.push(clonedPlan);
+    hosp.activePlanId = clonedPlan.id;
+    hosp.equipments = clonedPlan.equipments;
+    hosp.lastUpdated = Date.now();
+    db.lastUpdated = Date.now();
+    saveDb(db);
+
+    res.json({
+      success: true,
+      plan: clonedPlan,
+      message: `Plano "${newTitle}" clonado com ${clonedEquipments.length} equipamentos!`
+    });
+  } catch (err) {
+    console.error('[Planos] Erro ao clonar plano:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
 
 // ---------------- DOWNLOAD APK & PWA ASSETLINKS ROUTES ---------------- //
 
