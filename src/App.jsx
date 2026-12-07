@@ -734,12 +734,19 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hospitalId: activeHospitalId,
-          planId
+          planId,
+          requesterId: currentUser?.id,
+          requesterEmail: currentUser?.email
         })
       });
       const data = await res.json();
       if (data.success) {
         showToast('info', `Planilha "${planTitle}" removida.`);
+        if (planId === activePlanId) {
+          setActivePlanId(data.activePlanId || null);
+          setEquipments(data.equipments || []);
+          setActiveSheetName(data.activeSheetName || '');
+        }
         loadMonthlyPlans(activeHospitalId);
         loadHospitals();
       } else {
@@ -2503,6 +2510,7 @@ export default function App() {
             hospitalName={activeHospital?.name}
             activeHospitalId={activeHospital?.id}
             hospitalUnitTag={activeHospital?.arkmedsUnitTag || ''}
+            isMaster={isMaster}
             onRefreshData={syncWithServer}
             onNavigateToConferencia={() => {
               setPlanningInitialSubTab('planos');

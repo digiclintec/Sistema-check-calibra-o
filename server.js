@@ -662,6 +662,12 @@ app.get('/api/hospitals', (req, res) => {
       completePercent: total > 0 ? Math.round((complete100 / total) * 100) : 0,
       activeSheetName: h.activeSheetName || '',
       assignedUsers,
+      plans: (h.plans || []).map(p => ({
+        id: p.id,
+        title: p.title || p.fileName || 'Plano',
+        total: (p.equipments || []).length,
+        status: p.status || 'em_andamento'
+      })),
       lastUpdated: h.lastUpdated || null,
       lastUpdatedBy: h.lastUpdatedBy || '',
       createdAt: h.createdAt
@@ -1326,8 +1332,9 @@ app.post('/api/plans/delete', (req, res) => {
   }
 
   const hospital = db.hospitals[hospIdx];
-  if ((hospital.plans || []).length <= 1) {
-    return res.status(400).json({ success: false, message: 'Não é possível excluir o único planejamento existente.' });
+  const canDeleteLastPlan = isMasterRequester(req);
+  if (!canDeleteLastPlan && (hospital.plans || []).length <= 1) {
+    return res.status(400).json({ success: false, message: 'Não é possível excluir o único planejamento existente. Apenas o Master pode apagar todos os planos.' });
   }
 
   hospital.plans = (hospital.plans || []).filter(p => p.id !== planId);

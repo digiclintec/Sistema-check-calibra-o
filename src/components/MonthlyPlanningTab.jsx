@@ -83,6 +83,7 @@ export default function MonthlyPlanningTab({
   onRefreshData,
   activeHospitalId,
   hospitalUnitTag = '',
+  isMaster = false,
   initialSubTab = 'planos',
   externalArkmedsPlans = null,
   onSyncArkmedsPlans = null
@@ -1012,7 +1013,7 @@ export default function MonthlyPlanningTab({
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
 
-                          {plans.length > 1 && (
+                          {(isMaster || plans.length > 1) && (
                             <button
                               onClick={() => onDeletePlan(plan.id, plan.title)}
                               className="p-1.5 text-slate-400 hover:text-red-500 rounded-xl hover:bg-red-50 dark:hover:bg-red-950/30 transition"

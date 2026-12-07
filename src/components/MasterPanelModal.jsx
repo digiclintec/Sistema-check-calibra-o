@@ -249,6 +249,34 @@ export default function MasterPanelModal({
     }
   };
 
+  const handleDeleteHospitalPlan = async (hospId, hospName, planId, planTitle) => {
+    if (!window.confirm(`Master Ultra: Tem certeza que deseja APAGAR o plano "${planTitle}" do hospital "${hospName}"?\n\nEsta ação removerá o plano e os equipamentos vinculados a ele.`)) {
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/plans/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hospitalId: hospId,
+          planId,
+          requesterId: currentUser?.id,
+          requesterEmail: currentUser?.email
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setMessage({ type: 'success', text: `Plano "${planTitle}" removido de "${hospName}" com sucesso!` });
+        if (onRefreshHospitals) onRefreshHospitals();
+      } else {
+        setMessage({ type: 'error', text: data.message || 'Não foi possível excluir o plano.' });
+      }
+    } catch (e) {
+      setMessage({ type: 'error', text: 'Erro de conexão ao excluir plano.' });
+    }
+  };
+
   const handleDeleteHospital = async (hospId, hospTitle) => {
     if (!window.confirm(`Tem certeza que deseja excluir o hospital "${hospTitle}"? Todos os equipamentos deste hospital serão apagados.`)) {
       return;
@@ -755,6 +783,33 @@ export default function MasterPanelModal({
                           ))
                         ) : (
                           <span className="text-slate-500 italic text-[11px]">Nenhum operador exclusivo</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Plans Management Row (Permissão Ultra Master: apagar qualquer plano de qualquer hospital) */}
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-800/60 flex items-center justify-between flex-wrap gap-2 text-xs">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-slate-500 font-medium text-[11px]">Planos do hospital:</span>
+                        {Array.isArray(h.plans) && h.plans.length > 0 ? (
+                          h.plans.map(pl => (
+                            <span
+                              key={pl.id}
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-900 text-slate-200 border border-slate-700/80 text-[11px] font-medium"
+                            >
+                              <span>📋 {pl.title} ({pl.total})</span>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteHospitalPlan(h.id, h.name, pl.id, pl.title)}
+                                className="text-slate-400 hover:text-red-400 transition ml-0.5"
+                                title={`Apagar plano "${pl.title}"`}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-slate-500 italic text-[11px]">Nenhum plano cadastrado</span>
                         )}
                       </div>
                     </div>
