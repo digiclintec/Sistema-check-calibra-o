@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import confetti from 'canvas-confetti';
-import { 
-  FileSpreadsheet, 
-  Upload, 
-  Download, 
-  Trash2, 
-  Sparkles, 
-  AlertCircle, 
-  CheckCircle2, 
+import {
+  FileSpreadsheet,
+  Upload,
+  Download,
+  Trash2,
+  Sparkles,
+  AlertCircle,
+  CheckCircle2,
   X,
   FileText,
   Users,
@@ -67,13 +67,13 @@ import { addEquipmentToCart, addMultipleEquipmentsToCart, getCartSeries } from '
 
 import { parseSpreadsheetFile, exportToExcel } from './utils/sheetParser';
 import { SAMPLE_EQUIPMENT } from './utils/sampleData';
-import { 
-  playSuccessSound, 
+import {
+  playSuccessSound,
   playBatchConfirmSound,
-  playWarningSound, 
-  playErrorSound, 
-  playManualCheckSound, 
-  playUncheckSound, 
+  playWarningSound,
+  playErrorSound,
+  playManualCheckSound,
+  playUncheckSound,
   playUndoSound,
   playAlreadyCheckedSound,
   playMaintenanceAlertSound,
@@ -137,7 +137,7 @@ export default function App() {
           }
         }
       }
-    } catch (e) {}
+    } catch (e) { }
     return localStorage.getItem(HOSP_KEY) || 'hosp_central';
   });
 
@@ -153,7 +153,7 @@ export default function App() {
           if (userPlan) return userPlan;
         }
       }
-    } catch (e) {}
+    } catch (e) { }
     return null;
   });
 
@@ -214,7 +214,7 @@ export default function App() {
       if (saved && ['conferencia', 'planejamento', 'devolucao', 'perfil', 'auditoria'].includes(saved)) {
         return saved;
       }
-    } catch (e) {}
+    } catch (e) { }
     return 'conferencia';
   }); // 'conferencia' | 'planejamento' | 'devolucao' | 'perfil' | 'auditoria'
   const [monthlyPlans, setMonthlyPlans] = useState([]);
@@ -233,7 +233,7 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem('calibracheck_active_tab', activeMainTab);
-    } catch (e) {}
+    } catch (e) { }
   }, [activeMainTab]);
 
   // Persiste se o modal do scanner estava aberto para reabrir caso ocorra reload acidental
@@ -244,7 +244,7 @@ export default function App() {
       } else {
         localStorage.removeItem('calibracheck_scanner_open');
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [isScannerOpen]);
 
   // Contagem reativa de bombas na fila/carga do carrinho de devolução
@@ -279,7 +279,7 @@ export default function App() {
         if (!isCancelled && data.success && Array.isArray(data.plans)) {
           setArkmedsPlans(data.plans);
         }
-      } catch (e) {}
+      } catch (e) { }
     };
     syncArkPlans();
     const timer = setInterval(syncArkPlans, 60000);
@@ -309,7 +309,7 @@ export default function App() {
     try {
       const saved = localStorage.getItem(`calibracheck_service_config_${activeHospitalId}`);
       if (saved) return JSON.parse(saved);
-    } catch (e) {}
+    } catch (e) { }
     return {
       enableCalibracao: true,
       enablePreventiva: true,
@@ -335,7 +335,7 @@ export default function App() {
       if (saved) return JSON.parse(saved);
       const globalSaved = localStorage.getItem('calibracheck_sector_colors');
       if (globalSaved) return JSON.parse(globalSaved);
-    } catch (e) {}
+    } catch (e) { }
     return {};
   });
 
@@ -363,7 +363,7 @@ export default function App() {
       setGoogleSheetUrl(savedUrl);
       const savedWebhook = localStorage.getItem(`calibracheck_google_webhook_${activeHospitalId}`) || '';
       setGoogleSheetWebhookUrl(savedWebhook);
-    } catch (e) {}
+    } catch (e) { }
   }, [activeHospitalId]);
 
   const handleSaveGoogleWebhook = (url) => {
@@ -404,7 +404,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ hospitalId: activeHospitalId, serviceConfig: newConfig })
       });
-    } catch (e) {}
+    } catch (e) { }
     const carrinhoLabel = newConfig.enableCarrinhoDevolucao ? ' • 📦 Carrinho de Devolução Ativo' : '';
     showToast('success', `Opções atualizadas: ${newConfig.executionMode === 'all_at_once' ? '⚡ Bipar Tudo de Uma Vez' : '🎯 Bipar Separado'}${carrinhoLabel}`);
   };
@@ -423,11 +423,11 @@ export default function App() {
   const [undoCheckpoint, setUndoCheckpoint] = useState(null);
   const [alreadyScannedAlert, setAlreadyScannedAlert] = useState(null);
   const [editEquipmentModal, setEditEquipmentModal] = useState({ isOpen: false, equipment: null });
-  const [addEquipmentModal, setAddEquipmentModal] = useState({ 
-    isOpen: false, 
-    planId: null, 
-    initialCode: '', 
-    initialMode: 'manual' 
+  const [addEquipmentModal, setAddEquipmentModal] = useState({
+    isOpen: false,
+    planId: null,
+    initialCode: '',
+    initialMode: 'manual'
   });
   const [abruptConfirmModal, setAbruptConfirmModal] = useState({
     isOpen: false,
@@ -479,7 +479,7 @@ export default function App() {
       setActiveHospitalId(fallbackId);
       try {
         localStorage.setItem(HOSP_KEY, fallbackId);
-      } catch (e) {}
+      } catch (e) { }
     }
   }, [availableHospitals, activeHospitalId]);
 
@@ -550,7 +550,7 @@ export default function App() {
         try {
           localStorage.setItem(`calibracheck_data_${activeHospitalId}_${planId}`, JSON.stringify(data.equipments || []));
           if (data.activeSheetName) localStorage.setItem(`calibracheck_sheet_${activeHospitalId}_${planId}`, data.activeSheetName);
-        } catch (e) {}
+        } catch (e) { }
         setEquipments(data.equipments || []);
         if (data.activeSheetName) setActiveSheetName(data.activeSheetName);
         setActiveMainTab('conferencia');
@@ -805,7 +805,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: hospId })
       });
-    } catch (e) {}
+    } catch (e) { }
 
     // Fetch hospital data immediately
     try {
@@ -820,7 +820,7 @@ export default function App() {
         const target = hospitals.find(h => h.id === hospId);
         showToast('info', `Alternado para: ${target?.name || hospId}`);
       }
-    } catch (e) {}
+    } catch (e) { }
     loadMonthlyPlans(hospId);
   };
 
@@ -846,7 +846,7 @@ export default function App() {
     try {
       const saved = localStorage.getItem(`calibracheck_service_config_${activeHospitalId}`);
       if (saved) setServiceConfig(JSON.parse(saved));
-    } catch (e) {}
+    } catch (e) { }
   }, [activeHospitalId]);
 
   // Save to LocalStorage (global e com escopo por plano/hospital)
@@ -891,7 +891,7 @@ export default function App() {
         localStorage.setItem(MODALITY_KEY, 'geral');
         setActiveModality('geral');
       }
-    } catch (e) {}
+    } catch (e) { }
   }, []);
 
   useEffect(() => {
@@ -948,7 +948,7 @@ export default function App() {
           }
 
           lastUpdatedServerRef.current = data.lastUpdated;
-          
+
           // Se o servidor tem dados atualizados para ESTE plano/hospital, atualiza a lista de bombas
           // SEM fechar a câmera, SEM mudar de aba, SEM resetar o filtro de setor do técnico
           if (data.equipments && data.equipments.length >= 0) {
@@ -1038,13 +1038,13 @@ export default function App() {
     }
 
     const { equipments: prevEquipments, activeSheetName: prevSheetName, googleSheetUrl: prevGUrl, actionDesc } = undoCheckpoint;
-    
+
     if (soundEnabled) playUndoSound();
 
     await pushServerUpdate(
-      prevEquipments, 
-      prevSheetName, 
-      `↩️ Desfeita: ${actionDesc}`, 
+      prevEquipments,
+      prevSheetName,
+      `↩️ Desfeita: ${actionDesc}`,
       prevGUrl
     );
 
@@ -1126,7 +1126,7 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ hospitalId: activeHospitalId })
         });
-      } catch (e) {}
+      } catch (e) { }
       showToast('info', 'Link desvinculado. Hospital operando no modo de arquivo local.');
     }
   };
@@ -1176,7 +1176,7 @@ export default function App() {
     const checked = equipments.filter(e => isEquipmentChecked(e, activeModality, serviceConfig)).length;
     const pending = total - checked;
     const externa = equipments.filter(e => Boolean(e.check_externa)).length;
-    
+
     let expired = 0;
     let expiringSoon = 0;
 
@@ -1202,7 +1202,7 @@ export default function App() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed.length;
       }
-    } catch (e) {}
+    } catch (e) { }
     return 0;
   }, [activeHospitalId, activePlanId, isScannerOpen]);
 
@@ -1296,7 +1296,7 @@ export default function App() {
       else playUncheckSound();
     }
 
-    
+
 
     try {
       fetch('/api/toggle-check', {
@@ -1315,13 +1315,13 @@ export default function App() {
         if (data.success && data.lastUpdated) {
           lastUpdatedServerRef.current = data.lastUpdated;
         }
-      }).catch(() => {});
-    } catch (e) {}
+      }).catch(() => { });
+    } catch (e) { }
 
     const modLabels = targetMods.map(m => MODALITIES[m]?.shortName || m).join(' + ');
     await pushServerUpdate(
-      updatedList, 
-      activeSheetName, 
+      updatedList,
+      activeSheetName,
       `${target.equipamento} teve [${modLabels}] ${nextState ? 'confirmada' : 'desmarcada'}`
     );
   };
@@ -1367,7 +1367,7 @@ export default function App() {
         const expires = Date.now() + 15 * 60 * 1000;
         try {
           sessionStorage.setItem(PIN_AUTH_KEY, String(expires));
-        } catch (e) {}
+        } catch (e) { }
         setPinAuthorizedUntil(expires);
       }
 
@@ -1380,7 +1380,7 @@ export default function App() {
           const expires = Date.now() + 15 * 60 * 1000;
           try {
             sessionStorage.setItem(PIN_AUTH_KEY, String(expires));
-          } catch (e) {}
+          } catch (e) { }
           setPinAuthorizedUntil(expires);
         }
         await executeToggleCheck(equipmentId, modality);
@@ -1410,9 +1410,9 @@ export default function App() {
 
       if (!isPinValid) {
         const trimmedPin = (pin || '').trim();
-        const isValidFallback = 
-          trimmedPin === '1234' || 
-          trimmedPin === 'digiclintec' || 
+        const isValidFallback =
+          trimmedPin === '1234' ||
+          trimmedPin === 'digiclintec' ||
           trimmedPin === 'admin123' ||
           (currentUser?.password && trimmedPin === currentUser.password);
 
@@ -1516,7 +1516,7 @@ export default function App() {
       if (idSet.has(id) || idSet.has(code) || idSet.has(tag) || idSet.has(serie)) {
         checkedCount++;
         const copy = { ...item };
-        
+
         if (targetMods.includes('externa') || targetMods.includes('manutencao_externa')) {
           copy.check_externa = true;
           copy.data_externa = nowIso;
@@ -1548,10 +1548,10 @@ export default function App() {
         }
 
         // Setor de retirada / coleta registrado para esta bomba
-        const assignedSector = sectorMap.get(id) || 
-                               sectorMap.get(code) || 
-                               sectorMap.get(tag) || 
-                               sectorMap.get(serie);
+        const assignedSector = sectorMap.get(id) ||
+          sectorMap.get(code) ||
+          sectorMap.get(tag) ||
+          sectorMap.get(serie);
         if (assignedSector) {
           copy.setor_retirada = assignedSector;
           copy.data_retirada = nowIso;
@@ -1595,8 +1595,8 @@ export default function App() {
         if (data.success && data.lastUpdated) {
           lastUpdatedServerRef.current = data.lastUpdated;
         }
-      }).catch(() => {});
-    } catch (e) {}
+      }).catch(() => { });
+    } catch (e) { }
 
     const modLabels = targetMods.map(m => MODALITIES[m]?.shortName || m).join(' + ');
     if (checkedCount >= 5) {
@@ -1609,15 +1609,15 @@ export default function App() {
     }
 
     await pushServerUpdate(
-      updated, 
-      activeSheetName, 
+      updated,
+      activeSheetName,
       `Check em lote [${modLabels}]: ${checkedCount} equipamentos conferidos com sucesso`
     );
 
     if (soundEnabled) playBatchConfirmSound();
     showToast(
-      'success', 
-      `✓ ${checkedCount} equipamentos conferidos para [${modLabels}]!`, 
+      'success',
+      `✓ ${checkedCount} equipamentos conferidos para [${modLabels}]!`,
       checkedCount >= 5 ? { label: 'Desfazer', onClick: handleUndoAction } : null
     );
   };
@@ -1948,9 +1948,9 @@ export default function App() {
           if (data.success && data.lastUpdated) {
             lastUpdatedServerRef.current = data.lastUpdated;
           }
-        }).catch(() => {});
+        }).catch(() => { });
       });
-    } catch (e) {}
+    } catch (e) { }
 
     await pushServerUpdate(updated, activeSheetName, `Check [${currentMod.shortName}]: ${targetItem.equipamento}`);
 
@@ -2210,7 +2210,7 @@ export default function App() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ hospitalId: activeHospitalId })
           });
-        } catch (e) {}
+        } catch (e) { }
         localStorage.removeItem(STORAGE_KEY);
         localStorage.removeItem(SHEET_NAME_KEY);
         showToast('warning', 'Dados do hospital resetados com sucesso.', {
@@ -2239,7 +2239,7 @@ export default function App() {
     setCurrentUser(user);
     try {
       localStorage.setItem(USER_KEY, JSON.stringify(user));
-    } catch (e) {}
+    } catch (e) { }
     showToast('success', `Bem-vindo, ${user.name || user.email}!`);
     loadHospitals();
   };
@@ -2259,7 +2259,7 @@ export default function App() {
   }
 
   return (
-    <div 
+    <div
       className="min-h-screen w-full max-w-full overflow-x-hidden bg-surface text-on-surface font-body flex flex-col selection:bg-primary selection:text-on-primary transition-colors duration-200"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -2286,15 +2286,14 @@ export default function App() {
       {/* Toast Notification Bar */}
       {toast && (
         <div className="fixed bottom-20 sm:bottom-5 right-5 z-50 max-w-md animate-in slide-in-from-bottom duration-200">
-          <div className={`p-4 rounded-2xl shadow-xl flex items-center justify-between gap-3 text-xs sm:text-sm font-semibold border ${
-            toast.type === 'error'
+          <div className={`p-4 rounded-2xl shadow-xl flex items-center justify-between gap-3 text-xs sm:text-sm font-semibold border ${toast.type === 'error'
               ? 'bg-red-600 text-white border-red-700'
               : toast.type === 'warning'
-              ? 'bg-amber-500 text-slate-950 border-amber-600'
-              : toast.type === 'info'
-              ? 'bg-slate-800 text-white border-slate-700'
-              : 'bg-emerald-600 text-white border-emerald-700'
-          }`}>
+                ? 'bg-amber-500 text-slate-950 border-amber-600'
+                : toast.type === 'info'
+                  ? 'bg-slate-800 text-white border-slate-700'
+                  : 'bg-emerald-600 text-white border-emerald-700'
+            }`}>
             <div className="flex items-center gap-2">
               {toast.type === 'error' ? (
                 <AlertCircle className="w-5 h-5 shrink-0" />
@@ -2372,7 +2371,7 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 sm:pb-6">
-        
+
         {/* Banner Flutuante de Desfazer Alteração em Massa / Abrupta */}
         {undoCheckpoint && undoCheckpoint.hospitalId === activeHospitalId && (
           <div className="mb-4 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-indigo-500/15 border border-amber-500/40 dark:border-amber-500/30 rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md animate-in slide-in-from-top-3 duration-200">
@@ -2414,7 +2413,7 @@ export default function App() {
             </div>
           </div>
         )}
-        
+
         {activeMainTab === 'consulta' ? (
           <ConsultaAparelhoTab
             equipments={equipments}
@@ -2529,7 +2528,7 @@ export default function App() {
         ) : (
           /* Active Spreadsheet View */
           <div className="space-y-4 sm:space-y-6 w-full">
-            
+
             {/* Banner Especial de Meta Concluída (100% dos Aparelhos Conferidos) */}
             {stats.total > 0 && stats.percent === 100 && currentActivePlan?.status !== 'encerrado' && (
               <div className="bg-gradient-to-r from-emerald-950/80 via-slate-900 to-teal-950/70 border-2 border-emerald-500/50 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl shadow-emerald-950/40 animate-fade-in relative overflow-hidden">
@@ -2834,7 +2833,7 @@ export default function App() {
       <AbruptChangeConfirmModal
         isOpen={abruptConfirmModal.isOpen}
         onClose={() => setAbruptConfirmModal(prev => ({ ...prev, isOpen: false }))}
-        onConfirm={abruptConfirmModal.onConfirm || (() => {})}
+        onConfirm={abruptConfirmModal.onConfirm || (() => { })}
         title={abruptConfirmModal.title}
         subtitle={abruptConfirmModal.subtitle}
         affectedCount={abruptConfirmModal.affectedCount}
