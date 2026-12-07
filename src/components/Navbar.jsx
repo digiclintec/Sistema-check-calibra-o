@@ -116,119 +116,131 @@ export default function Navbar({
 
   const currentThemeObj = THEMES[activeTheme] || THEMES['dark-navy'];
 
+  const renderHospitalSelector = (wrapperClass = '') => (
+    <div
+      className={`relative flex items-center gap-1.5 bg-surface-container-low hover:bg-surface-container-high px-2.5 py-1.5 rounded-xl border border-outline-variant transition shadow-xs min-w-0 ${wrapperClass}`}
+    >
+      <Building2 className="w-3.5 h-3.5 text-primary shrink-0" />
+      <select
+        value={activeHospitalId || ''}
+        onChange={(e) => {
+          const val = e.target.value;
+          if (val === '__NEW_HOSPITAL__') {
+            if (onOpenHospitalModal) onOpenHospitalModal('create');
+          } else if (val === '__MANAGE_HOSPITALS__') {
+            if (onOpenHospitalModal) onOpenHospitalModal('list');
+          } else if (onSwitchHospital) {
+            onSwitchHospital(val);
+          }
+        }}
+        className="appearance-none bg-transparent text-xs font-bold text-on-surface focus:outline-none cursor-pointer truncate w-full pr-4"
+        title={`Hospital ativo: ${activeHospital?.name || 'Selecione'}`}
+      >
+        {hospitals.map(h => (
+          <option key={h.id} value={h.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+            {h.name}
+          </option>
+        ))}
+        <option disabled className="bg-slate-200 dark:bg-slate-800 text-slate-500">──────────</option>
+        <option value="__NEW_HOSPITAL__" className="bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 font-bold">
+          + Cadastrar Novo Hospital...
+        </option>
+        <option value="__MANAGE_HOSPITALS__" className="bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 font-bold">
+          Gerenciar / Trocar Unidades...
+        </option>
+      </select>
+      <ChevronDown className="w-3.5 h-3.5 text-on-surface-variant shrink-0 pointer-events-none absolute right-2" />
+    </div>
+  );
+
+  const renderPlanSelector = (wrapperClass = '') => (
+    Array.isArray(monthlyPlans) && monthlyPlans.length > 0 ? (
+      <div
+        className={`relative flex items-center gap-1.5 bg-primary-container/50 hover:bg-primary-container/80 px-2.5 py-1.5 rounded-xl border border-primary/30 transition shadow-xs min-w-0 ${wrapperClass}`}
+        title={`Plano de Calibração Ativo: ${monthlyPlans.find(p => p.id === activePlanId)?.title || 'Selecione'}`}
+      >
+        <CalendarDays className="w-3.5 h-3.5 text-primary shrink-0" />
+        <select
+          value={activePlanId || ''}
+          onChange={(e) => {
+            const val = e.target.value;
+            if (val === '__ARKMEDS_PLANS__') {
+              if (onOpenArkmedsPlans) onOpenArkmedsPlans();
+              else if (onChangeMainTab) onChangeMainTab('planejamento');
+            } else if (val === '__MANAGE_PLANS__') {
+              if (onChangeMainTab) onChangeMainTab('planejamento');
+            } else if (onSwitchPlan) {
+              onSwitchPlan(val);
+            }
+          }}
+          className="appearance-none bg-transparent text-xs font-bold text-on-primary-container focus:outline-none cursor-pointer truncate w-full pr-4"
+        >
+          {monthlyPlans.map(p => (
+            <option key={p.id} value={p.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-semibold">
+              {p.status === 'encerrado' ? '[Encerrado] ' : ''}{p.title || `Plano ${p.ano || ''}`} ({p.percent || 0}%)
+            </option>
+          ))}
+          <option disabled className="bg-slate-200 dark:bg-slate-800 text-slate-500">──────────</option>
+          <option value="__ARKMEDS_PLANS__" className="bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 font-bold">
+            Copiar Plano Ativo do Arkmeds...
+          </option>
+          <option value="__MANAGE_PLANS__" className="bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 font-bold">
+            Gerenciar Todos os Planos...
+          </option>
+        </select>
+        <ChevronDown className="w-3.5 h-3.5 text-primary shrink-0 pointer-events-none absolute right-2" />
+      </div>
+    ) : (
+      <button
+        type="button"
+        onClick={() => onChangeMainTab && onChangeMainTab('planejamento')}
+        className={`flex items-center justify-center gap-1.5 bg-primary-container/50 hover:bg-primary-container/80 px-2.5 py-1.5 rounded-xl border border-primary/30 text-on-primary-container text-xs font-bold transition min-w-0 ${wrapperClass}`}
+        title="Acessar Área de Planos de Calibração"
+      >
+        <CalendarDays className="w-3.5 h-3.5 text-primary shrink-0" />
+        <span className="truncate">Planos</span>
+      </button>
+    )
+  );
+
   return (
     <header className="sticky top-0 z-40 bg-surface-container-lowest/95 backdrop-blur-md border-b border-outline-variant w-full select-none shadow-xs transition-colors duration-200">
       
       {/* ============================================================
-          LINHA PRINCIPAL (Row 1): Logo, Hospital & Ações Primárias
-          Totalmente flexível, sem largura fixa restritiva que esprema os botões
+          LINHA PRINCIPAL (Row 1): Logo, Ações e (em Desktop/Tablet) Seletores
+          Mobile (<640px): Marca à esquerda + Botões alinhados à direita, sem aperto
       ============================================================ */}
       <div className="w-full px-2.5 sm:px-4 lg:px-6">
-        <div className="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-3">
+        <div className="flex items-center justify-between h-12 sm:h-16 gap-1.5 sm:gap-3">
           
-          {/* LADO ESQUERDO: Logo & Seletor de Hospital */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink">
+          {/* LADO ESQUERDO: Logo + (em sm+) Seletores de Hospital & Plano */}
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             
             {/* Logo da Marca */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
               <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-primary text-on-primary flex items-center justify-center shadow-md shrink-0">
                 <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
               </div>
-              <div className="shrink-0 hidden xs:block">
+              <div className="min-w-0 hidden min-[360px]:block">
                 <div className="flex items-center gap-1.5">
-                  <h1 className="font-headline text-sm sm:text-base font-black text-on-surface tracking-tight leading-none">
+                  <h1 className="font-headline text-[13px] sm:text-base font-black text-on-surface tracking-tight leading-none truncate">
                     Calibra<span className="text-primary">Check</span>
                   </h1>
                 </div>
-                <p className="text-[10px] text-on-surface-variant font-semibold tracking-wide">
+                <p className="text-[10px] text-on-surface-variant font-semibold tracking-wide hidden sm:block">
                   Digiclintec
                 </p>
               </div>
             </div>
 
-            {/* Separador vertical sutil */}
+            {/* Separador vertical sutil (Tablet/Desktop) */}
             <div className="h-5 w-px bg-outline-variant hidden sm:block shrink-0" />
 
-            {/* Seletor de Hospital Elegante com largura elástica protegida */}
-            <div className="flex items-center gap-1.5 bg-surface-container-low hover:bg-surface-container-high px-2 sm:px-2.5 py-1.5 rounded-xl border border-outline-variant transition shadow-xs min-w-[130px] sm:min-w-[180px] max-w-[260px] flex-1 sm:flex-initial shrink">
-              <Building2 className="w-3.5 h-3.5 text-primary shrink-0" />
-              <select
-                value={activeHospitalId || ''}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === '__NEW_HOSPITAL__') {
-                    if (onOpenHospitalModal) onOpenHospitalModal('create');
-                  } else if (val === '__MANAGE_HOSPITALS__') {
-                    if (onOpenHospitalModal) onOpenHospitalModal('list');
-                  } else if (onSwitchHospital) {
-                    onSwitchHospital(val);
-                  }
-                }}
-                className="bg-transparent text-[11px] sm:text-xs font-bold text-on-surface focus:outline-none cursor-pointer truncate w-full"
-                title={`Hospital ativo: ${activeHospital?.name || 'Selecione'}`}
-              >
-                {hospitals.map(h => (
-                  <option key={h.id} value={h.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                    🏥 {h.name}
-                  </option>
-                ))}
-                <option disabled className="bg-slate-200 dark:bg-slate-800 text-slate-500">──────────</option>
-                <option value="__NEW_HOSPITAL__" className="bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 font-bold">
-                  ➕ Cadastrar Novo Hospital...
-                </option>
-                <option value="__MANAGE_HOSPITALS__" className="bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 font-bold">
-                  ⚙️ Gerenciar / Trocar Unidades...
-                </option>
-              </select>
+            {/* Seletores de Hospital e Plano em linha (Tablet e Desktop >= 640px) */}
+            <div className="hidden sm:flex items-center gap-2 min-w-0 flex-1">
+              {renderHospitalSelector('flex-1 min-w-0 max-w-[230px] h-9')}
+              {renderPlanSelector('flex-1 min-w-0 max-w-[200px] h-9')}
             </div>
-
-            {/* Seletor Rápido de Plano de Calibração Ativo (Frontal em Todos os Tamanhos) */}
-            {Array.isArray(monthlyPlans) && monthlyPlans.length > 0 ? (
-              <div 
-                className="flex items-center gap-1.5 bg-blue-50/90 dark:bg-blue-950/40 hover:bg-blue-100/70 dark:hover:bg-blue-900/40 px-2 sm:px-2.5 py-1.5 rounded-xl border border-blue-200/80 dark:border-blue-800/80 transition shadow-xs w-28 xs:w-36 sm:w-44 max-w-[190px] shrink min-w-0"
-                title={`Plano de Calibração Ativo: ${monthlyPlans.find(p => p.id === activePlanId)?.title || 'Selecione'}`}
-              >
-                <CalendarDays className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                <select
-                  value={activePlanId || ''}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val === '__ARKMEDS_PLANS__') {
-                      if (onOpenArkmedsPlans) onOpenArkmedsPlans();
-                      else if (onChangeMainTab) onChangeMainTab('planejamento');
-                    } else if (val === '__MANAGE_PLANS__') {
-                      if (onChangeMainTab) onChangeMainTab('planejamento');
-                    } else if (onSwitchPlan) {
-                      onSwitchPlan(val);
-                    }
-                  }}
-                  className="bg-transparent text-[11px] sm:text-xs font-bold text-blue-900 dark:text-blue-200 focus:outline-none cursor-pointer truncate w-full"
-                >
-                  {monthlyPlans.map(p => (
-                    <option key={p.id} value={p.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-semibold">
-                      {p.status === 'encerrado' ? '🔒 [Encerrado] ' : '📋 '}{p.title || `Plano ${p.ano || ''}`} ({p.percent || 0}%)
-                    </option>
-                  ))}
-                  <option disabled className="bg-slate-200 dark:bg-slate-800 text-slate-500">──────────</option>
-                  <option value="__ARKMEDS_PLANS__" className="bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 font-bold">
-                    📥 Copiar Plano Ativo do Arkmeds...
-                  </option>
-                  <option value="__MANAGE_PLANS__" className="bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 font-bold">
-                    ⚙️ Gerenciar Todos os Planos...
-                  </option>
-                </select>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onChangeMainTab && onChangeMainTab('planejamento')}
-                className="flex items-center gap-1.5 bg-blue-50/90 dark:bg-blue-950/40 hover:bg-blue-100/70 dark:hover:bg-blue-900/40 px-2 sm:px-2.5 py-1.5 rounded-xl border border-blue-200/80 dark:border-blue-800/80 text-blue-700 dark:text-blue-300 text-xs font-bold transition shrink-0"
-                title="Acessar Área de Planos de Calibração"
-              >
-                <CalendarDays className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                <span className="hidden xs:inline">Planos</span>
-              </button>
-            )}
           </div>
 
           {/* CENTRO: Abas de Navegação (Visível EXCLUSIVAMENTE em Desktop xl+ >= 1280px para espaço amplo) */}
@@ -346,7 +358,7 @@ export default function Navbar({
           )}
 
           {/* LADO DIREITO: Seletor de 3 Temas, Câmera, Som & Menu */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0 ml-auto">
             
             {/* Seletor de 3 Temas Stitch (Escuro Naval | Laboratório Claro | Verde Clínico) */}
             {onChangeTheme && (
@@ -354,14 +366,15 @@ export default function Navbar({
                 <button
                   type="button"
                   onClick={() => setShowThemeMenu(!showThemeMenu)}
-                  className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold bg-surface-container-low hover:bg-surface-container-high text-on-surface border border-outline-variant transition active:scale-95 shrink-0"
+                  className="h-8 sm:h-9 flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 rounded-xl text-xs font-bold bg-surface-container-low hover:bg-surface-container-high text-on-surface border border-outline-variant transition active:scale-95 shrink-0"
                   title={`Tema ativo: ${currentThemeObj.name}. Clique para trocar entre os 3 temas`}
+                  aria-label="Selecionar tema"
                 >
                   <span
-                    className="w-3 h-3 rounded-full border border-white/40 shadow-xs shrink-0"
+                    className="w-2.5 h-2.5 rounded-full border border-white/40 shadow-xs shrink-0"
                     style={{ backgroundColor: currentThemeObj.preview.primary }}
                   />
-                  <Palette className="w-3.5 h-3.5 text-primary shrink-0 hidden sm:inline" />
+                  <Palette className="w-3.5 h-3.5 text-primary shrink-0" />
                   <span className="hidden md:inline">{currentThemeObj.shortName}</span>
                 </button>
 
@@ -416,14 +429,14 @@ export default function Navbar({
             {/* Botão Primário: Bipar na Câmera (Sempre visível em todos os tamanhos!) */}
             <button
               onClick={onOpenScanner}
-              className="relative flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold bg-primary hover:opacity-90 text-on-primary shadow-md transition active:scale-95 shrink-0"
+              className="relative h-8 sm:h-9 flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 rounded-xl text-xs font-bold bg-primary hover:opacity-90 text-on-primary shadow-md transition active:scale-95 shrink-0"
               title="Abrir câmera para ler QR Code ou código de barras"
             >
               <Camera className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Ler Código</span>
               <span className="sm:hidden">Bipar</span>
               {stagedBadgeCount > 0 && (
-                <span className="ml-1 px-1.5 py-0.2 bg-amber-400 text-slate-950 font-black text-[10px] rounded-full animate-pulse shadow-xs">
+                <span className="ml-0.5 px-1.5 py-0.2 bg-amber-400 text-slate-950 font-black text-[10px] rounded-full animate-pulse shadow-xs">
                   {stagedBadgeCount}
                 </span>
               )}
@@ -432,13 +445,14 @@ export default function Navbar({
             {/* Alternador de Sons Hospitalares */}
             <button
               onClick={() => setSoundEnabled(!soundEnabled)}
-              className="p-1.5 sm:p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition shrink-0"
+              className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-xl bg-surface-container-low hover:bg-surface-container-high border border-outline-variant text-on-surface transition shrink-0 active:scale-95"
               title={soundEnabled ? "Desativar sons de bipagem" : "Ativar sons de bipagem"}
+              aria-label={soundEnabled ? "Desativar sons" : "Ativar sons"}
             >
               {soundEnabled ? (
-                <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500" />
+                <Volume2 className="w-4 h-4 text-emerald-500" />
               ) : (
-                <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400" />
+                <VolumeX className="w-4 h-4 text-on-surface-variant" />
               )}
             </button>
 
@@ -446,7 +460,7 @@ export default function Navbar({
             {undoCheckpoint && onUndo && (
               <button
                 onClick={onUndo}
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-black bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 shadow-md shadow-amber-500/25 transition active:scale-95 shrink-0 border border-amber-400"
+                className="h-8 sm:h-9 flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 rounded-xl text-xs font-black bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 shadow-md shadow-amber-500/25 transition active:scale-95 shrink-0 border border-amber-400"
                 title={`Desfazer última alteração: ${undoCheckpoint.actionDesc}`}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -458,11 +472,11 @@ export default function Navbar({
             <div className="relative" ref={moreMenuRef}>
               <button
                 onClick={() => setShowMoreMenu(!showMoreMenu)}
-                className="p-1.5 sm:p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition shrink-0"
+                className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-xl bg-surface-container-low hover:bg-surface-container-high border border-outline-variant text-on-surface transition shrink-0 active:scale-95"
                 title="Mais ferramentas e opções"
                 aria-label="Mais opções"
               >
-                <MoreVertical className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <MoreVertical className="w-4 h-4" />
               </button>
 
               {showMoreMenu && (
@@ -774,6 +788,15 @@ export default function Navbar({
 
           </div>
 
+        </div>
+
+        {/* ============================================================
+            SELETORES DE HOSPITAL E PLANO NO CELULAR (< 640px)
+            Grade 50/50 dedicada para não espremer nem sobrepor botões no topo
+        ============================================================ */}
+        <div className="sm:hidden pb-2.5 pt-0.5 grid grid-cols-2 gap-2">
+          {renderHospitalSelector('w-full h-9')}
+          {renderPlanSelector('w-full h-9')}
         </div>
       </div>
 
