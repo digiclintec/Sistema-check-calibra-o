@@ -69,6 +69,7 @@ export default function Navbar({
   stagedBadgeCount = 0,
   cartBadgeCount = 0,
   onOpenArkmedsSync = null,
+  onOpenArkmedsPlans = null,
   onCloseActivePlan = null,
   activeTheme = 'dark-navy',
   onChangeTheme = null
@@ -192,7 +193,10 @@ export default function Navbar({
                   value={activePlanId || ''}
                   onChange={(e) => {
                     const val = e.target.value;
-                    if (val === '__MANAGE_PLANS__') {
+                    if (val === '__ARKMEDS_PLANS__') {
+                      if (onOpenArkmedsPlans) onOpenArkmedsPlans();
+                      else if (onChangeMainTab) onChangeMainTab('planejamento');
+                    } else if (val === '__MANAGE_PLANS__') {
                       if (onChangeMainTab) onChangeMainTab('planejamento');
                     } else if (onSwitchPlan) {
                       onSwitchPlan(val);
@@ -206,6 +210,9 @@ export default function Navbar({
                     </option>
                   ))}
                   <option disabled className="bg-slate-200 dark:bg-slate-800 text-slate-500">──────────</option>
+                  <option value="__ARKMEDS_PLANS__" className="bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 font-bold">
+                    📥 Copiar Plano Ativo do Arkmeds...
+                  </option>
                   <option value="__MANAGE_PLANS__" className="bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 font-bold">
                     ⚙️ Gerenciar Todos os Planos...
                   </option>
@@ -459,7 +466,7 @@ export default function Navbar({
               </button>
 
               {showMoreMenu && (
-                <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 py-1.5 z-50 text-slate-700 dark:text-slate-200 divide-y divide-slate-100 dark:divide-slate-800/80 animate-in fade-in zoom-in-95 duration-100 max-h-[85vh] overflow-y-auto">
+                <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-surface-container shadow-2xl border border-outline-variant py-1.5 z-50 text-on-surface divide-y divide-outline-variant animate-in fade-in zoom-in-95 duration-100 max-h-[85vh] overflow-y-auto">
                   
                   {/* Cabeçalho do Menu com Usuário */}
                   {currentUser && (
@@ -469,21 +476,50 @@ export default function Navbar({
                         setShowMoreMenu(false);
                         if (onChangeMainTab) onChangeMainTab('perfil');
                       }}
-                      className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition block border-b border-slate-100 dark:border-slate-800"
-                      title="Abrir Perfil do Técnico"
+                      className="w-full text-left px-3.5 py-2 hover:bg-surface-container-high transition block border-b border-outline-variant"
+                      title="Abrir Perfil e Configurações"
                     >
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-bold text-slate-900 dark:text-white truncate text-xs">
+                        <span className="font-bold text-on-surface truncate text-xs">
                           {currentUser.name || 'Operador'}
                         </span>
-                        <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">
-                          Perfil →
+                        <span className="text-[10px] font-bold text-primary">
+                          Configurações →
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate mt-0.5">
+                      <p className="text-[11px] text-on-surface-variant truncate mt-0.5">
                         {currentUser.email || ''}
                       </p>
                     </button>
+                  )}
+
+                  {/* Seletor Rápido dos 3 Temas no Menu */}
+                  {onChangeTheme && (
+                    <div className="px-3 py-2 space-y-1.5">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-on-surface-variant block">
+                        Tema do Sistema (3 opções)
+                      </span>
+                      <div className="grid grid-cols-3 gap-1">
+                        {THEME_LIST.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => onChangeTheme(t.id)}
+                            className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition flex items-center justify-center gap-1 ${
+                              activeTheme === t.id
+                                ? 'bg-primary text-on-primary border-primary shadow-xs'
+                                : 'bg-surface-container-low text-on-surface-variant border-outline-variant hover:text-on-surface'
+                            }`}
+                          >
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0 border border-white/40"
+                              style={{ backgroundColor: t.preview.primary }}
+                            />
+                            <span className="truncate">{t.shortName}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   )}
 
                   {/* PASTAS CATEGORIZADAS DE FERRAMENTAS */}

@@ -2362,6 +2362,10 @@ export default function App() {
         stagedBadgeCount={scannerStagedCount}
         cartBadgeCount={cartSeriesCount}
         onOpenArkmedsSync={() => setIsArkmedsSyncOpen(true)}
+        onOpenArkmedsPlans={() => {
+          setPlanningInitialSubTab('arkmeds');
+          setActiveMainTab('planejamento');
+        }}
         activeTheme={activeTheme}
         onChangeTheme={setActiveTheme}
       />
@@ -2656,6 +2660,7 @@ export default function App() {
               onOpenSectorColors={() => setIsSectorColorModalOpen(true)}
               onEditEquipment={(eq) => setEditEquipmentModal({ isOpen: true, equipment: eq })}
               onOpenAddEquipment={(targetPlanId, code, mode) => setAddEquipmentModal({ isOpen: true, planId: activePlanId, initialCode: code || '', initialMode: mode || 'manual' })}
+              onNavigateToAuditoria={() => setActiveMainTab('auditoria')}
             />
 
           </div>

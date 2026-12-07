@@ -434,17 +434,17 @@ export default function SpreadsheetAuditView({
       </div>
 
       {/* Sub-Aba Seletora: Espelho de Equipamentos vs Espelho de Ponto dos Técnicos */}
-      <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800/90 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700/80">
+      <div className="flex items-center gap-2 bg-surface-container-low p-1.5 rounded-2xl border border-outline-variant">
         <button
           type="button"
           onClick={() => setViewMode('equipments')}
           className={`flex-1 py-2.5 px-3.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
             viewMode === 'equipments'
-              ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm ring-1 ring-slate-200 dark:ring-slate-700'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              ? 'bg-surface-container text-on-surface shadow-sm ring-1 ring-primary/40'
+              : 'text-on-surface-variant hover:text-on-surface'
           }`}
         >
-          <Layers className="w-4 h-4 text-emerald-500" />
+          <Layers className="w-4 h-4 text-primary" />
           <span>📋 Espelho da Planilha ({equipments.length} Equipamentos)</span>
         </button>
 
@@ -453,11 +453,11 @@ export default function SpreadsheetAuditView({
           onClick={() => setViewMode('ponto')}
           className={`flex-1 py-2.5 px-3.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
             viewMode === 'ponto'
-              ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm ring-1 ring-slate-200 dark:ring-slate-700'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              ? 'bg-surface-container text-on-surface shadow-sm ring-1 ring-primary/40'
+              : 'text-on-surface-variant hover:text-on-surface'
           }`}
         >
-          <Clock3 className="w-4 h-4 text-blue-500" />
+          <Clock3 className="w-4 h-4 text-primary" />
           <span>⏱️ Espelho de Ponto & Jornada da Equipe ({pontoEntries.length} Ações)</span>
         </button>
       </div>
@@ -465,15 +465,15 @@ export default function SpreadsheetAuditView({
       {/* Cards de Métricas e Desempenho Global */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
         {/* Total Equipamentos */}
-        <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
-          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+        <div className="bg-surface-container p-3.5 sm:p-4 rounded-2xl border border-outline-variant shadow-xs flex flex-col justify-between">
+          <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
             Total Equipamentos
           </span>
           <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white font-mono">
+            <span className="text-2xl sm:text-3xl font-extrabold text-on-surface font-mono tabular-nums">
               {stats.total}
             </span>
-            <span className="text-xs text-slate-400 font-medium">100% da base</span>
+            <span className="text-xs text-on-surface-variant font-medium">100% da base</span>
           </div>
         </div>
 
@@ -563,16 +563,16 @@ export default function SpreadsheetAuditView({
       </div>
 
       {/* Barra de Filtros e Busca Rápida */}
-      <div className="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+      <div className="bg-surface-container p-3 sm:p-4 rounded-2xl border border-outline-variant shadow-xs space-y-3">
         <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={viewMode === 'equipments' ? "Buscar por tag, número de série, equipamento, setor ou técnico..." : "Buscar técnico, tag, serviço ou setor de retirada..."}
-              className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full pl-10 pr-4 py-2 bg-surface-container-low border border-outline-variant rounded-xl text-xs sm:text-sm text-on-surface placeholder-on-surface-variant focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
 
@@ -639,10 +639,10 @@ export default function SpreadsheetAuditView({
 
       {/* ================= VIEW 1: ESPELHO DA PLANILHA (EQUIPAMENTOS) ================= */}
       {viewMode === 'equipments' && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="bg-surface-container rounded-2xl border border-outline-variant shadow-sm overflow-hidden">
           <div className="overflow-x-auto max-h-[70vh]">
             <table className="w-full text-left border-collapse text-xs">
-              <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-extrabold uppercase text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700 shadow-xs">
+              <thead className="sticky top-0 z-20 bg-surface-container-high text-on-surface font-extrabold uppercase text-[10px] tracking-wider border-b border-outline-variant shadow-xs">
                 <tr>
                   <th className="py-3 px-3 w-12 text-center">#</th>
                   <th className="py-3 px-3 min-w-[120px]">Tag / Patrimônio</th>
@@ -919,20 +919,20 @@ export default function SpreadsheetAuditView({
           </div>
 
           {/* Tabela Cronológica de Ações (O Espelho de Ponto Detalhado) */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="bg-surface-container rounded-2xl border border-outline-variant shadow-sm overflow-hidden">
+            <div className="p-3.5 border-b border-outline-variant flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Clock3 className="w-4 h-4 text-blue-500" />
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                <Clock3 className="w-4 h-4 text-primary" />
+                <h4 className="text-xs font-bold uppercase tracking-wider text-on-surface">
                   Registro Cronológico de Atividades ({filteredPontoEntries.length})
                 </h4>
               </div>
-              <span className="text-[11px] text-slate-500">Ordenado por horário mais recente</span>
+              <span className="text-[11px] text-on-surface-variant">Ordenado por horário mais recente</span>
             </div>
 
             <div className="overflow-x-auto max-h-[60vh]">
               <table className="w-full text-left border-collapse text-xs">
-                <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-extrabold uppercase text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700 shadow-xs">
+                <thead className="sticky top-0 z-20 bg-surface-container-high text-on-surface font-extrabold uppercase text-[10px] tracking-wider border-b border-outline-variant shadow-xs">
                   <tr>
                     <th className="py-2.5 px-3 w-10 text-center">#</th>
                     <th className="py-2.5 px-3 min-w-[140px]">⏰ Data & Hora</th>

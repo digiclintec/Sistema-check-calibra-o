@@ -31,7 +31,8 @@ import {
   Palette,
   Package,
   Pencil,
-  Plus
+  Plus,
+  FileSpreadsheet
 } from 'lucide-react';
 import { extractCleanSerialNumber, parseCompositeBarcode } from '../utils/gs1Parser';
 import { MODALITIES, isEquipmentChecked, getCheckMeta } from '../utils/modalities';
@@ -53,7 +54,8 @@ export default function EquipmentTable({
   sectorColors = {},
   onOpenSectorColors = null,
   onEditEquipment = null,
-  onOpenAddEquipment = null
+  onOpenAddEquipment = null,
+  onNavigateToAuditoria = null
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSector, setSelectedSector] = useState('ALL');
@@ -374,12 +376,24 @@ export default function EquipmentTable({
               <button
                 type="button"
                 onClick={onOpenServiceConfig}
-                className="py-1.5 px-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700 transition active:scale-95"
+                className="py-1.5 px-2.5 bg-surface-container hover:bg-surface-container-high text-on-surface rounded-xl text-xs font-bold flex items-center gap-1.5 border border-outline-variant transition active:scale-95"
                 title="Configurar serviços ativos e modo de bipagem (tudo de uma vez ou separado)"
               >
-                <Settings className="w-3.5 h-3.5 text-blue-500" />
+                <Settings className="w-3.5 h-3.5 text-primary" />
                 <span className="hidden sm:inline">Opções:</span>
                 <span>{serviceConfig?.executionMode === 'all_at_once' ? '⚡ Bipar Tudo' : '🎯 Separado'}</span>
+              </button>
+            )}
+
+            {onNavigateToAuditoria && (
+              <button
+                type="button"
+                onClick={onNavigateToAuditoria}
+                className="py-1.5 px-2.5 bg-primary-container/60 hover:bg-primary-container text-on-primary-container rounded-xl text-xs font-bold flex items-center gap-1.5 border border-primary/30 transition active:scale-95"
+                title="Visualizar os itens bipados e pendentes em formato de planilha"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-primary" />
+                <span>Ver Planilha</span>
               </button>
             )}
           </div>

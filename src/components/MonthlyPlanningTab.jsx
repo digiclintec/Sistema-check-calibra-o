@@ -104,16 +104,9 @@ export default function MonthlyPlanningTab({
     return 'HGLB';
   }, [hospitalName]);
 
-  const [arkmedsUnitFilter, setArkmedsUnitFilter] = useState(() => activeHospitalUnitTag);
+  const [arkmedsUnitFilter, setArkmedsUnitFilter] = useState('todos');
   const [arkmedsMonthFilter, setArkmedsMonthFilter] = useState('todos');
   const [arkmedsSearch, setArkmedsSearch] = useState('');
-
-  // Atualiza filtro de unidade caso o hospital ativo da equipe mude
-  useEffect(() => {
-    if (activeHospitalUnitTag) {
-      setArkmedsUnitFilter(activeHospitalUnitTag);
-    }
-  }, [activeHospitalUnitTag]);
 
   // Contagem de planos por unidade hospitalar
   const arkmedsUnitCounts = useMemo(() => {
@@ -642,14 +635,14 @@ export default function MonthlyPlanningTab({
             onClick={() => setActiveSubTab('arkmeds')}
             className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 ${
               activeSubTab === 'arkmeds'
-                ? 'bg-purple-600 text-white shadow-md shadow-purple-500/20'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-primary text-on-primary shadow-md'
+                : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface border border-outline-variant'
             }`}
           >
-            <Database className="w-4 h-4 text-purple-400" />
-            <span>Planos Arkmeds ({arkmedsPlans.length || 58})</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-purple-500/20 text-purple-600 dark:text-purple-300">
-              Sync
+            <Database className="w-4 h-4" />
+            <span>Planos Ativos Arkmeds{arkmedsPlans.length > 0 ? ` (${arkmedsPlans.length})` : ''}</span>
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-success-container text-on-success-container">
+              Sync Auto
             </span>
           </button>
         </div>
@@ -1057,12 +1050,12 @@ export default function MonthlyPlanningTab({
               {/* Filtro por Unidade Hospitalar com Cores e Contagens */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
                 {[
+                  { id: 'todos', label: 'Todos os Planos Ativos', count: arkmedsUnitCounts.todos, color: 'bg-primary', ring: 'ring-primary' },
                   { id: 'HGLB', label: 'HGLB - Dr. Luiz Buaiz', count: arkmedsUnitCounts.HGLB, color: 'bg-blue-600', ring: 'ring-blue-400' },
                   { id: 'HA', label: 'HA - Aquidaban', count: arkmedsUnitCounts.HA, color: 'bg-emerald-600', ring: 'ring-emerald-400' },
                   { id: 'HM', label: 'HM - Maternidade (Sumaré)', count: arkmedsUnitCounts.HM, color: 'bg-rose-600', ring: 'ring-rose-400' },
                   { id: 'HG', label: 'HG - Guarapari', count: arkmedsUnitCounts.HG, color: 'bg-amber-600', ring: 'ring-amber-400' },
-                  { id: 'outros', label: 'Especialidades / CME', count: arkmedsUnitCounts.outros, color: 'bg-purple-600', ring: 'ring-purple-400' },
-                  { id: 'todos', label: 'Todos os Hospitais', count: arkmedsUnitCounts.todos, color: 'bg-slate-700', ring: 'ring-slate-400' }
+                  { id: 'outros', label: 'Especialidades / Geral', count: arkmedsUnitCounts.outros, color: 'bg-purple-600', ring: 'ring-purple-400' }
                 ].map(tab => {
                   const isSelected = arkmedsUnitFilter === tab.id;
                   const isTeamHospital = activeHospitalUnitTag === tab.id;
@@ -1140,6 +1133,12 @@ export default function MonthlyPlanningTab({
                   }
 
                   return true;
+                })
+                .sort((a, b) => {
+                  const aSame = a.unitTag === activeHospitalUnitTag ? 1 : 0;
+                  const bSame = b.unitTag === activeHospitalUnitTag ? 1 : 0;
+                  if (aSame !== bSame) return bSame - aSame;
+                  return (b.numericId || Number(b.id) || 0) - (a.numericId || Number(a.id) || 0);
                 })
                 .map(plan => {
                   const localPlan = plans.find(p => p.arkmedsPlanId === String(plan.id) || p.id === `plan_arkmeds_${plan.id}`);
