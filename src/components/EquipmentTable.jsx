@@ -38,6 +38,7 @@ import {
 import { extractCleanSerialNumber, parseCompositeBarcode } from '../utils/gs1Parser';
 import { MODALITIES, isEquipmentChecked, getCheckMeta } from '../utils/modalities';
 import { getSectorColor, getEffectiveSector, getSectorBadgeStyles } from '../utils/sectorColors';
+import { detectEquipmentCategory, getCategoryBreakdown } from '../utils/equipmentCategory';
 
 export default function EquipmentTable({ 
   equipments, 
@@ -61,6 +62,7 @@ export default function EquipmentTable({
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSector, setSelectedSector] = useState('ALL');
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [sortField, setSortField] = useState('status');
   const [sortAsc, setSortAsc] = useState(true);
   const [quickCodeInput, setQuickCodeInput] = useState('');
@@ -76,6 +78,8 @@ export default function EquipmentTable({
     });
     return Array.from(list).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }, [equipments]);
+
+  const categoryBreakdown = useMemo(() => getCategoryBreakdown(equipments), [equipments]);
 
   const handleQuickSubmit = (e) => {
     e.preventDefault();
@@ -109,6 +113,10 @@ export default function EquipmentTable({
         const orig = (e.setor || '').toLowerCase();
         return eff === targetSec || orig === targetSec;
       });
+    }
+
+    if (selectedCategory !== 'ALL') {
+      result = result.filter(e => detectEquipmentCategory(e).id === selectedCategory);
     }
 
     if (searchQuery.trim()) {
@@ -158,7 +166,7 @@ export default function EquipmentTable({
     });
 
     return result;
-  }, [equipments, activeFilter, selectedSector, searchQuery, sortField, sortAsc, activeModality]);
+  }, [equipments, activeFilter, selectedSector, selectedCategory, searchQuery, sortField, sortAsc, activeModality]);
 
   // Contadores dinâmicos para as abas de seleção do tablet e desktop
   const filterCounts = useMemo(() => {
@@ -296,6 +304,25 @@ export default function EquipmentTable({
                   {sectors.map((sec) => (
                     <option key={sec} value={sec}>
                       {sec}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {categoryBreakdown.length > 1 && (
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Tag className="w-3.5 h-3.5 text-primary shrink-0" />
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  className="w-full sm:w-auto bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary truncate"
+                  title="Filtrar por categoria real do equipamento"
+                >
+                  <option value="ALL">Todas as Categorias ({equipments.length})</option>
+                  {categoryBreakdown.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.label} ({cat.count})
                     </option>
                   ))}
                 </select>
@@ -468,6 +495,7 @@ export default function EquipmentTable({
 
             const effectiveSector = getEffectiveSector(item);
             const sectorColor = getSectorColor(effectiveSector, sectorColors);
+            const eqCategory = detectEquipmentCategory(item);
             const isDiffSector = item.setor_retirada && item.setor && 
               item.setor_retirada.trim().toLowerCase() !== item.setor.trim().toLowerCase();
 
@@ -511,6 +539,9 @@ export default function EquipmentTable({
                     <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-1 leading-snug">
                       {item.equipamento}
                     </h4>
+                    <span className={`mt-1 inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${eqCategory.badgeClass}`}>
+                      {eqCategory.label}
+                    </span>
                   </div>
                   <div className="flex flex-col items-end gap-1 shrink-0">
                     {isExtOk && (
@@ -775,6 +806,7 @@ export default function EquipmentTable({
 
                 const effectiveSector = getEffectiveSector(item);
                 const sectorColor = getSectorColor(effectiveSector, sectorColors);
+                const eqCategory = detectEquipmentCategory(item);
                 const isDiffSector = item.setor_retirada && item.setor && 
                   item.setor_retirada.trim().toLowerCase() !== item.setor.trim().toLowerCase();
 
@@ -805,6 +837,9 @@ export default function EquipmentTable({
                     <td className="py-3 px-4">
                       <div className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2 flex-wrap">
                         <span>{item.equipamento}</span>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold border ${eqCategory.badgeClass}`}>
+                          {eqCategory.shortLabel}
+                        </span>
                         {isExtOk && (
                           <span className="text-[10px] bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-300 px-2 py-0.5 rounded font-black border border-purple-300 dark:border-purple-800 flex items-center gap-1 shadow-xs">
                             ✓ 📦 Manut. Externa (Checado)

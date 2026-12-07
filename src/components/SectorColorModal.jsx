@@ -156,7 +156,7 @@ export default function SectorColorModal({
                 </span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Personalize a cor de cada setor. Bombas recolhidas usam a cor do setor de coleta!
+                Personalize a cor de cada setor. Equipamentos recolhidos usam a cor do setor de coleta!
               </p>
             </div>
           </div>
@@ -173,7 +173,7 @@ export default function SectorColorModal({
         <div className="px-5 pt-3 pb-2 bg-amber-50/70 dark:bg-amber-950/20 border-b border-amber-200/60 dark:border-amber-800/30 flex items-start gap-2.5">
           <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <p className="text-[12px] text-amber-900 dark:text-amber-200/90 leading-relaxed">
-            <strong>Regra de Coleta:</strong> Quando uma bomba de um setor (ex: <em>UTIN</em>) é recolhida em outro (ex: <em>Enfermaria</em>), ela assume na tabela e no espelho a <strong>cor do setor de onde foi recolhida</strong>.
+            <strong>Regra de Coleta:</strong> Quando um equipamento de um setor (ex: <em>UTIN</em>) é recolhido em outro (ex: <em>Enfermaria</em>), ele assume na tabela e no espelho a <strong>cor do setor de onde foi recolhido</strong>.
           </p>
         </div>
 

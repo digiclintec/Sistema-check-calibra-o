@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { exportStyledEquipmentsExcel } from './excelExporter.js';
+import { detectEquipmentCategory } from './equipmentCategory.js';
 
 /**
  * Normaliza strings para comparação flexível (remove acentos, espaços extras e lowercase)
@@ -590,6 +591,10 @@ export function identifyColumns(headers, sampleRows = []) {
     )) {
       mapping.serie = h;
     }
+    // Categoria (se existir coluna explícita na planilha)
+    else if (!mapping.categoria && (norm === 'categoria' || norm.includes('categoriadoequipamento') || norm === 'classe' || norm === 'familia')) {
+      mapping.categoria = h;
+    }
     // Equipamento / Descrição / Instrumento / Tipo
     else if (!mapping.equipamento && (
       norm.includes('equipamento') ||
@@ -1029,12 +1034,16 @@ export function normalizeRows(rows, mapping) {
     const dataRet = mapping.dataRetirada ? parseDateValue(row[mapping.dataRetirada]) : (row.data_retirada ? parseDateValue(row.data_retirada) : null);
     const userRet = mapping.usuarioRetirada ? String(row[mapping.usuarioRetirada] ?? '').trim() : (row.usuario_retirada || null);
 
+    const rawCategory = mapping.categoria ? String(row[mapping.categoria] ?? '').trim() : '';
+    const resolvedCategory = detectEquipmentCategory({ equipamento: resolvedEquip, modelo: rawModelo, tipo: row['Tipo'] || row['TIPO'] || '' }, rawCategory).label;
+
     return {
       id: uniqueId,
       codigoBarras: finalBarcode,
       tag: finalTag,
       patrimonio: String(rawPatrimonio || '').trim(),
       equipamento: resolvedEquip,
+      categoria: resolvedCategory,
       fabricante: rawFabricante,
       modelo: rawModelo,
       serie: rawSerie,

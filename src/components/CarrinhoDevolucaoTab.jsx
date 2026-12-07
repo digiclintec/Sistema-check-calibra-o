@@ -42,6 +42,7 @@ import { playSuccessSound, playBatchConfirmSound, triggerHapticAlert } from '../
 import { getSectorColor, getEffectiveSector, getSectorBadgeStyles } from '../utils/sectorColors';
 import { isNativeAndroidApp } from '../utils/nativeBarcodeScanner';
 import { extractCleanSerialNumber } from '../utils/gs1Parser';
+import { detectEquipmentCategory } from '../utils/equipmentCategory';
 
 const SUPPORTED_FORMATS = [
   Html5QrcodeSupportedFormats.CODE_128,
@@ -215,7 +216,7 @@ export default function CarrinhoDevolucaoTab({
     const handleBeforeUnload = (e) => {
       if (scannedSeries.length > 0) {
         e.preventDefault();
-        e.returnValue = 'Você possui bombas na fila do carrinho de devolução. Deseja realmente sair?';
+        e.returnValue = 'Você possui equipamentos na fila do carrinho de devolução. Deseja realmente sair?';
         return e.returnValue;
       }
     };
@@ -520,8 +521,8 @@ export default function CarrinhoDevolucaoTab({
         targetSector: targetSec,
         isReady,
         message: isAlreadyReturned
-          ? `⚠️ Esta bomba já consta como DEVOLVIDA ao setor: ${targetSec}!`
-          : `Bomba bipada! Levar para devolução em: ${targetSec}`
+          ? `⚠️ Este equipamento já consta como DEVOLVIDO ao setor: ${targetSec}!`
+          : `Equipamento bipado! Levar para devolução em: ${targetSec}`
       });
 
       setLastScannedDest({
@@ -581,7 +582,7 @@ export default function CarrinhoDevolucaoTab({
       equipment: eq,
       targetSector: targetSec,
       isReady: true,
-      message: `✓ Bomba ${eq?.tag || eq?.serie || ''} devolvida com sucesso ao setor: ${targetSec}!`
+      message: `✓ Equipamento ${eq?.tag || eq?.serie || ''} devolvido com sucesso ao setor: ${targetSec}!`
     });
   };
 
@@ -625,7 +626,7 @@ export default function CarrinhoDevolucaoTab({
     const current = scannedSeriesRef.current || scannedSeries;
     if (current.length === 0) return;
 
-    if (window.confirm(`Deseja confirmar a devolução de TODAS as ${current.length} bombas aos seus respectivos setores e concluir esta viagem do carrinho?`)) {
+    if (window.confirm(`Deseja confirmar a devolução de TODOS os ${current.length} equipamentos aos seus respectivos setores e concluir esta viagem do carrinho?`)) {
       const ids = current.map(item => item.equipment.id);
       const nextReturned = new Set(returnedIdsRef.current || returnedIds);
       ids.forEach(id => nextReturned.add(id));
@@ -650,7 +651,7 @@ export default function CarrinhoDevolucaoTab({
 
       setFlashFeedback({
         type: 'success',
-        message: `✓ ${ids.length} bombas devolvidas aos seus setores com sucesso! Fila do carrinho concluída.`
+        message: `✓ ${ids.length} equipamento(s) devolvido(s) aos seus setores com sucesso! Fila do carrinho concluída.`
       });
       setLastScannedDest(null);
     }
@@ -676,7 +677,7 @@ export default function CarrinhoDevolucaoTab({
 
     if (targetEquipments.length === 0) return;
 
-    if (window.confirm(`Deseja confirmar a devolução de TODAS as ${targetEquipments.length} bombas para o setor "${sectorName}"?`)) {
+    if (window.confirm(`Deseja confirmar a devolução de TODOS os ${targetEquipments.length} equipamentos para o setor "${sectorName}"?`)) {
       const ids = targetEquipments.map(e => e.id);
       
       // 1. Marca como devolvidas
@@ -705,7 +706,7 @@ export default function CarrinhoDevolucaoTab({
 
       setFlashFeedback({
         type: 'success',
-        message: `✓ ${ids.length} bombas devolvidas com sucesso no setor: ${sectorName}!`
+        message: `✓ ${ids.length} equipamento(s) devolvido(s) com sucesso no setor: ${sectorName}!`
       });
     }
   };
@@ -721,7 +722,7 @@ export default function CarrinhoDevolucaoTab({
   const handleClearSeries = () => {
     const current = scannedSeriesRef.current || scannedSeries;
     if (current.length === 0) return;
-    if (window.confirm(`Deseja limpar as ${current.length} bombas bipadas desta fila de devolução?`)) {
+    if (window.confirm(`Deseja limpar os ${current.length} equipamentos bipados desta fila de devolução?`)) {
       saveSeriesState([]);
       setLastScannedDest(null);
     }
@@ -733,7 +734,7 @@ export default function CarrinhoDevolucaoTab({
     if (current.length === 0) return;
 
     let text = `📦 RELAÇÃO DE DEVOLUÇÃO - ${hospitalName || 'HOSPITAL'}\n`;
-    text += `Plano: ${planTitle || 'Geral'} | Total no Carrinho: ${current.length} bombas\n\n`;
+    text += `Plano: ${planTitle || 'Geral'} | Total no Carrinho: ${current.length} equipamento(s)\n\n`;
 
     const bySector = {};
     current.forEach(item => {
@@ -743,7 +744,7 @@ export default function CarrinhoDevolucaoTab({
     });
 
     Object.keys(bySector).sort().forEach(secName => {
-      text += `📍 SETOR: ${secName} (${bySector[secName].length} bombas)\n`;
+      text += `📍 SETOR: ${secName} (${bySector[secName].length} equipamento(s))\n`;
       bySector[secName].forEach((eq, idx) => {
         text += `  ${idx + 1}. Tag: ${eq.tag || 'S/Tag'} | S/N: ${eq.serie || '-'} | ${eq.equipamento || ''} ${eq.modelo || ''}\n`;
       });
@@ -1282,7 +1283,7 @@ export default function CarrinhoDevolucaoTab({
                   type="button"
                   onClick={handleClearSeries}
                   className="px-2.5 py-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-300 text-xs font-bold transition border border-red-500/30 flex items-center gap-1 active:scale-95"
-                  title="Limpar a lista de bombas bipadas neste carrinho"
+                  title="Limpar a lista de equipamentos bipados neste carrinho"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Limpar</span>
@@ -1305,7 +1306,7 @@ export default function CarrinhoDevolucaoTab({
           </span>
           <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-bold flex items-center gap-1 shadow-xs">
             <CheckCircle2 className="w-3 h-3 text-indigo-400" />
-            <span>{readyEquipments.length} calibradas</span>
+            <span>{readyEquipments.length} calibrado(s)</span>
           </span>
           {pendingCount > 0 && (
             <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold flex items-center gap-1 shadow-xs">
@@ -1487,7 +1488,7 @@ export default function CarrinhoDevolucaoTab({
                 </div>
                 <h4 className="text-sm font-bold text-white">Câmera Pausada</h4>
                 <p className="text-xs text-slate-400 max-w-xs mx-auto">
-                  Ative a câmera para bipar as bombas continuamente com macro e foco de perto ou use o campo abaixo.
+                  Ative a câmera para bipar os equipamentos continuamente com macro e foco de perto ou use o campo abaixo.
                 </p>
                 <button
                   type="button"
@@ -1505,7 +1506,7 @@ export default function CarrinhoDevolucaoTab({
               <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-900 border-2 border-emerald-500/80 shadow-xl animate-in fade-in duration-150 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/20 px-2 py-0.5 rounded-md border border-emerald-500/30">
-                    ✓ Bomba Bipada com Sucesso
+                    ✓ Equipamento Bipado com Sucesso
                   </span>
                   <span className="text-[10px] text-slate-400 font-mono">
                     #{scannedSeries.length} na fila
@@ -1554,9 +1555,9 @@ export default function CarrinhoDevolucaoTab({
             ) : (
               <div className="p-4 text-center text-slate-400 border border-dashed border-slate-800 rounded-2xl bg-slate-900/40 space-y-1.5">
                 <ScanLine className="w-6 h-6 mx-auto text-blue-400 opacity-60 animate-pulse" />
-                <p className="text-xs font-bold text-slate-200">Aponte a mira para a etiqueta da bomba</p>
+                <p className="text-xs font-bold text-slate-200">Aponte a mira para a etiqueta do equipamento</p>
                 <p className="text-[11px] text-slate-500">
-                  O setor de destino onde a bomba deve ser entregue aparecerá aqui imediatamente em destaque com cores do setor.
+                  O setor de destino onde o equipamento deve ser entregue aparecerá aqui imediatamente em destaque com cores do setor.
                 </p>
               </div>
             )}
@@ -1603,7 +1604,7 @@ export default function CarrinhoDevolucaoTab({
                   </div>
                   <div>
                     <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
-                      <span>Bombas no Carrinho</span>
+                      <span>Equipamentos no Carrinho</span>
                       <span className="px-2 py-0.2 rounded-full text-xs font-black bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300">
                         {scannedSeries.length}
                       </span>
@@ -1652,10 +1653,10 @@ export default function CarrinhoDevolucaoTab({
                 <div className="py-10 text-center text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-slate-50/50 dark:bg-slate-950/40 space-y-1.5">
                   <Layers className="w-7 h-7 mx-auto opacity-40 text-blue-500" />
                   <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Nenhuma bomba bipada para o carrinho ainda
+                    Nenhum equipamento bipado para o carrinho ainda
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
-                    Use a câmera ao lado ou digite a Tag para bipar em série. Cada bomba aparecerá na ordem com o setor de destino em destaque.
+                    Use a câmera ao lado ou digite a Tag para bipar em série. Cada equipamento aparecerá na ordem com o setor de destino em destaque.
                   </p>
                 </div>
               ) : (
@@ -1691,6 +1692,9 @@ export default function CarrinhoDevolucaoTab({
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="font-extrabold text-xs text-slate-900 dark:text-white truncate">
                                   {eq.equipamento}
+                                </span>
+                                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${detectEquipmentCategory(eq).badgeClass}`}>
+                                  {detectEquipmentCategory(eq).shortLabel}
                                 </span>
                                 {eq.modelo && (
                                   <span className="text-[10px] text-slate-400 truncate hidden sm:inline">
@@ -1728,7 +1732,7 @@ export default function CarrinhoDevolucaoTab({
                                   }}
                                   style={getSectorBadgeStyles(secColor)}
                                   className="px-2 py-0.5 rounded-md text-[10px] font-bold border flex items-center gap-1 shadow-xs transition active:scale-95 hover:brightness-110"
-                                  title="Clique para alterar o setor de destino desta bomba antes de devolver"
+                                  title="Clique para alterar o setor de destino deste equipamento antes de devolver"
                                 >
                                   <MapPin className="w-2.5 h-2.5 shrink-0" style={{ color: secColor.hex }} />
                                   <span>{item.targetSector}</span>
@@ -1744,7 +1748,7 @@ export default function CarrinhoDevolucaoTab({
                               type="button"
                               onClick={() => handleConfirmReturn(eq.id)}
                               className="px-2.5 py-1.5 rounded-xl font-extrabold text-xs bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white shadow-sm flex items-center gap-1 border border-emerald-500"
-                              title="Confirmar devolução desta bomba ao setor (ela sairá desta lista)"
+                              title="Confirmar devolução deste equipamento ao setor (ele sairá desta lista)"
                             >
                               <Check className="w-3.5 h-3.5 stroke-[3]" />
                               <span>Devolver</span>
@@ -1767,7 +1771,7 @@ export default function CarrinhoDevolucaoTab({
                             <div className="flex items-center justify-between gap-1">
                               <span className="text-[10px] font-black text-blue-300 uppercase tracking-wide flex items-center gap-1">
                                 <MapPin className="w-3 h-3 text-blue-400" />
-                                <span>Alterar Setor de Devolução desta bomba:</span>
+                                <span>Alterar Setor de Devolução deste equipamento:</span>
                               </span>
                               <button
                                 type="button"
@@ -1858,10 +1862,10 @@ export default function CarrinhoDevolucaoTab({
                     type="button"
                     onClick={handleReturnAllInSeries}
                     className="px-4 py-2 rounded-xl font-black text-xs bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 flex items-center gap-1.5 transition active:scale-95 border border-emerald-500"
-                    title="Confirmar devolução de todas as bombas do carrinho aos seus respectivos setores"
+                    title="Confirmar devolução de todos os equipamentos do carrinho aos seus respectivos setores"
                   >
                     <Check className="w-4 h-4 stroke-[3]" />
-                    <span>Devolver Todas do Carrinho ({scannedSeries.length})</span>
+                    <span>Devolver Todos do Carrinho ({scannedSeries.length})</span>
                   </button>
                 </div>
               )}
@@ -1884,10 +1888,10 @@ export default function CarrinhoDevolucaoTab({
                   className="px-3 py-1.5 rounded-xl font-bold text-xs bg-blue-600 hover:bg-blue-500 text-white shadow-sm flex items-center gap-1.5 transition active:scale-95"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Voltar para Bipar mais Bombas</span>
+                  <span>Voltar para Bipar mais Itens</span>
                 </button>
                 <span className="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">
-                  Relação de bombas agrupadas por setor de destino
+                  Relação de equipamentos agrupados por setor de destino
                 </span>
               </div>
 
@@ -1966,7 +1970,7 @@ export default function CarrinhoDevolucaoTab({
             <div className="p-8 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
               <Truck className="w-8 h-8 mx-auto text-slate-400 opacity-60" />
               <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
-                Nenhuma bomba atende aos filtros atuais
+                Nenhum equipamento atende aos filtros atuais
               </p>
             </div>
           ) : (
@@ -2003,7 +2007,7 @@ export default function CarrinhoDevolucaoTab({
                               className="px-2 py-0.2 rounded-full text-xs font-black text-white shadow-xs"
                               style={{ backgroundColor: secColor.hex }}
                             >
-                              {group.count} {group.count === 1 ? 'bomba' : 'bombas'}
+                              {group.count} {group.count === 1 ? 'equipamento' : 'equipamentos'}
                             </span>
                             {inSeriesFromSector > 0 && (
                               <span className="px-2 py-0.2 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
@@ -2027,10 +2031,10 @@ export default function CarrinhoDevolucaoTab({
                               handleReturnAllInSector(group.name);
                             }}
                             className="px-3 py-1.5 rounded-xl font-extrabold text-xs bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm flex items-center gap-1.5 transition active:scale-95 border border-emerald-500 shrink-0"
-                            title={`Confirmar devolução de todas as bombas do setor ${group.name}`}
+                            title={`Confirmar devolução de todos os equipamentos do setor ${group.name}`}
                           >
                             <Check className="w-3.5 h-3.5 stroke-[3]" />
-                            <span>Entregar Todas ({inSeriesFromSector > 0 ? inSeriesFromSector : group.count})</span>
+                            <span>Entregar Todos ({inSeriesFromSector > 0 ? inSeriesFromSector : group.count})</span>
                           </button>
                         )}
 
@@ -2087,9 +2091,9 @@ export default function CarrinhoDevolucaoTab({
                                   type="button"
                                   onClick={() => handleUndoReturn(item.id)}
                                   className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 hover:text-amber-500 border border-slate-200 dark:border-slate-700 transition flex items-center gap-1 shrink-0"
-                                  title="Bomba já devolvida. Clique para desfazer."
+                                  title="Equipamento já devolvido. Clique para desfazer."
                                 >
-                                  <span>✓ Devolvida</span>
+                                  <span>✓ Devolvido</span>
                                 </button>
                               ) : (
                                 <button

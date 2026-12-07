@@ -36,6 +36,7 @@ import {
 import * as XLSX from 'xlsx';
 import { getSectorColor, getEffectiveSector, getSectorBadgeStyles } from '../utils/sectorColors';
 import { exportStyledEquipmentsExcel, exportStyledPontoExcel } from '../utils/excelExporter';
+import { detectEquipmentCategory, getCategoryBreakdown } from '../utils/equipmentCategory';
 
 export default function SpreadsheetAuditView({
   equipments = [],
@@ -57,6 +58,7 @@ export default function SpreadsheetAuditView({
   const [viewMode, setViewMode] = useState(initialViewMode || 'equipments'); // 'equipments' | 'ponto' | 'arkmeds_live'
   const [searchQuery, setSearchQuery] = useState('');
   const [sectorFilter, setSectorFilter] = useState('ALL');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [technicianFilter, setTechnicianFilter] = useState('ALL');
 
@@ -230,7 +232,7 @@ export default function SpreadsheetAuditView({
       if (eq.check_calibracao) {
         list.push({
           id: `${eq.id}-cal`,
-          equipmentName: eq.equipamento || eq.nome || 'Bomba de Infusão',
+          equipmentName: eq.equipamento || eq.nome || 'Equipamento Médico',
           tag: eq.tag || 'N/A',
           serie: eq.serie || 'N/A',
           modality: 'calibracao',
@@ -247,7 +249,7 @@ export default function SpreadsheetAuditView({
       if (eq.check_preventiva) {
         list.push({
           id: `${eq.id}-prev`,
-          equipmentName: eq.equipamento || eq.nome || 'Bomba de Infusão',
+          equipmentName: eq.equipamento || eq.nome || 'Equipamento Médico',
           tag: eq.tag || 'N/A',
           serie: eq.serie || 'N/A',
           modality: 'preventiva',
@@ -264,7 +266,7 @@ export default function SpreadsheetAuditView({
       if (eq.check_seguranca) {
         list.push({
           id: `${eq.id}-seg`,
-          equipmentName: eq.equipamento || eq.nome || 'Bomba de Infusão',
+          equipmentName: eq.equipamento || eq.nome || 'Equipamento Médico',
           tag: eq.tag || 'N/A',
           serie: eq.serie || 'N/A',
           modality: 'seguranca',
@@ -362,6 +364,10 @@ export default function SpreadsheetAuditView({
         if (s1 !== target && s2 !== target) return false;
       }
 
+      if (categoryFilter !== 'ALL') {
+        if (detectEquipmentCategory(item).id !== categoryFilter) return false;
+      }
+
       if (technicianFilter !== 'ALL') {
         const t1 = item.usuario_calibracao;
         const t2 = item.usuario_preventiva;
@@ -391,7 +397,9 @@ export default function SpreadsheetAuditView({
 
       return true;
     });
-  }, [equipments, searchQuery, sectorFilter, statusFilter, technicianFilter, serviceConfig]);
+  }, [equipments, searchQuery, sectorFilter, categoryFilter, statusFilter, technicianFilter, serviceConfig]);
+
+  const categoryBreakdown = useMemo(() => getCategoryBreakdown(equipments), [equipments]);
 
   // Filtragem da Lista de Ponto
   const filteredPontoEntries = useMemo(() => {
@@ -701,6 +709,20 @@ export default function SpreadsheetAuditView({
                 <option key={sec} value={sec}>📍 {sec}</option>
               ))}
             </select>
+
+            {/* Filtro Categoria */}
+            {categoryBreakdown.length > 1 && (
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="ALL">🏷️ Categorias: Todas</option>
+                {categoryBreakdown.map(cat => (
+                  <option key={cat.id} value={cat.id}>{cat.label} ({cat.count})</option>
+                ))}
+              </select>
+            )}
 
             {/* Filtro Técnico */}
             {technicians.length > 0 && (
@@ -1174,6 +1196,9 @@ export default function SpreadsheetAuditView({
                         <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200 font-medium">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span>{item.nome || item.equipamento || '—'}</span>
+                            <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${detectEquipmentCategory(item).badgeClass}`}>
+                              {detectEquipmentCategory(item).shortLabel}
+                            </span>
                             {item.check_externa && (
                               <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-300">
                                 📦 Manut. Externa

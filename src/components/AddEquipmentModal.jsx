@@ -26,6 +26,7 @@ import {
   calculateNextCalibration, 
   computeCalibrationStatus 
 } from '../utils/fileEquipmentParser.js';
+import { detectEquipmentCategory, EQUIPMENT_CATEGORIES } from '../utils/equipmentCategory.js';
 
 export { calculateNextCalibration, computeCalibrationStatus };
 
@@ -167,6 +168,7 @@ export default function AddEquipmentModal({
 
   // --- FORMULÁRIO INDIVIDUAL (MANUAL) ---
   const [equipamento, setEquipamento] = useState('');
+  const [categoria, setCategoria] = useState('');
   const [tag, setTag] = useState('');
   const [patrimonio, setPatrimonio] = useState('');
   const [serie, setSerie] = useState('');
@@ -196,7 +198,7 @@ export default function AddEquipmentModal({
   // --- MODO 4: BIPAGEM CONTÍNUA / FILA ---
   const [scannerQueueInput, setScannerQueueInput] = useState('');
   const [scannerQueue, setScannerQueue] = useState([]);
-  const [queueEquipamentoNome, setQueueEquipamentoNome] = useState('Bomba de Infusão');
+  const [queueEquipamentoNome, setQueueEquipamentoNome] = useState('');
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -229,6 +231,7 @@ export default function AddEquipmentModal({
       }
 
       setEquipamento('');
+      setCategoria('');
       setFabricante('');
       setModelo('');
       setSetor(initialSetor || existingSectors[0] || 'Centro Cirúrgico');
@@ -342,7 +345,8 @@ export default function AddEquipmentModal({
       tag: code,
       serie: code,
       codigoBarras: code,
-      equipamento: queueEquipamentoNome || 'Equipamento Bipado',
+      equipamento: queueEquipamentoNome.trim() || 'Equipamento Médico',
+      categoria: detectEquipmentCategory(queueEquipamentoNome.trim() || 'Equipamento Médico').label,
       setor: batchDefaultSetor,
       dataCalibracao: today,
       periodicidadeMeses: 12,
@@ -378,6 +382,7 @@ export default function AddEquipmentModal({
       const newEquipment = {
         id: 'EQP-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6),
         equipamento: equipamento.trim(),
+        categoria: categoria.trim() || detectEquipmentCategory({ equipamento: equipamento.trim(), modelo: modelo.trim() }).label,
         tag: tag.trim() || finalBarcode,
         patrimonio: patrimonio.trim(),
         serie: serie.trim() || finalBarcode,
@@ -591,35 +596,59 @@ export default function AddEquipmentModal({
         {activeTab === 'manual' && (
           <form onSubmit={handleSubmitManual} className="space-y-3.5 overflow-y-auto flex-1 pr-1 text-xs">
             
-            {/* Nome / Tipo do Equipamento */}
-            <div>
-              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Nome / Descrição do Equipamento *
-              </label>
-              <input
-                ref={inputRef}
-                type="text"
-                list="equipamentos-sugeridos"
-                value={equipamento}
-                onChange={(e) => setEquipamento(e.target.value)}
-                placeholder="Ex: Bomba de Infusão Linear, Monitor Multiparâmetro..."
-                className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
-                required
-              />
-              <datalist id="equipamentos-sugeridos">
-                <option value="Bomba de Infusão Linear" />
-                <option value="Bomba de Infusão de Seringa" />
-                <option value="Monitor Multiparâmetro" />
-                <option value="Cardioversor / Desfibrilador" />
-                <option value="Eletrocardiógrafo (ECG)" />
-                <option value="Ventilador Pulmonar" />
-                <option value="Bisturi Eletrônico" />
-                <option value="Oxímetro de Pulso" />
-                <option value="Termômetro Digital Padrão" />
-                <option value="Manômetro Digital de Pressão" />
-                <option value="Balança Analítica" />
-                <option value="Multímetro True RMS" />
-              </datalist>
+            {/* Nome / Tipo e Categoria do Equipamento */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Nome / Descrição do Equipamento *
+                </label>
+                <input
+                  ref={inputRef}
+                  type="text"
+                  list="equipamentos-sugeridos"
+                  value={equipamento}
+                  onChange={(e) => setEquipamento(e.target.value)}
+                  placeholder="Ex: Ventilador Pulmonar, Monitor Multiparâmetro, Micropipeta..."
+                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
+                  required
+                />
+                <datalist id="equipamentos-sugeridos">
+                  <option value="Ventilador Pulmonar" />
+                  <option value="Monitor Multiparâmetro" />
+                  <option value="Micropipeta" />
+                  <option value="Bomba de Infusão Linear" />
+                  <option value="Bomba de Infusão de Seringa" />
+                  <option value="Cardioversor / Desfibrilador" />
+                  <option value="Eletrocardiógrafo (ECG)" />
+                  <option value="Bisturi Eletrônico" />
+                  <option value="Oxímetro de Pulso" />
+                  <option value="Termômetro / Termo-Higrômetro" />
+                  <option value="Autoclave" />
+                  <option value="Centrífuga Laboratorial" />
+                  <option value="Balança Analítica" />
+                </datalist>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Categoria
+                </label>
+                <select
+                  value={categoria}
+                  onChange={(e) => setCategoria(e.target.value)}
+                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
+                >
+                  <option value="">
+                    Auto ({detectEquipmentCategory({ equipamento, modelo }).shortLabel})
+                  </option>
+                  {EQUIPMENT_CATEGORIES.map(cat => (
+                    <option key={cat.id} value={cat.label}>
+                      {cat.label}
+                    </option>
+                  ))}
+                  <option value="Outros Equipamentos">Outros Equipamentos</option>
+                </select>
+              </div>
             </div>
 
             {/* Identificadores: Tag, Patrimônio, Série e Código de Barras */}
@@ -1146,9 +1175,10 @@ export default function AddEquipmentModal({
                 </label>
                 <input
                   type="text"
+                  list="equipamentos-sugeridos"
                   value={queueEquipamentoNome}
                   onChange={(e) => setQueueEquipamentoNome(e.target.value)}
-                  placeholder="Ex: Bomba de Infusão"
+                  placeholder="Ex: Ventilador, Monitor, Micropipeta, Bomba..."
                   className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white"
                 />
               </div>

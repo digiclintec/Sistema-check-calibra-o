@@ -4,6 +4,7 @@
  * ATENÇÃO: Nenhuma alteração, exclusão ou edição é realizada no sistema Arkmeds.
  * Todas as operações são exclusivamente de leitura (GET) para consulta de QR Codes e sincronização.
  */
+import { detectEquipmentCategory } from '../src/utils/equipmentCategory.js';
 
 let cachedSessionCookie = null;
 let cachedSessionExpiry = 0;
@@ -542,6 +543,7 @@ export async function syncArkmedsEquipments({ proprietario = '', query = '', max
           codigoBarras: cleanSerie || cleanTag || id,
           tag: cleanTag || `TAG-${id}`,
           equipamento: equipNome,
+          categoria: detectEquipmentCategory({ equipamento: equipNome, modelo, tipo }).label,
           fabricante: fabricante || '',
           modelo: modelo || '',
           serie: cleanSerie,
@@ -836,6 +838,7 @@ export async function fetchArkmedsPlanEquipments(planId) {
         codigoBarras: cleanCode,
         tag: tag || cleanCode,
         equipamento: nome,
+        categoria: detectEquipmentCategory({ equipamento: nome, modelo: '' }).label,
         fabricante: '',
         modelo: '',
         serie: serie,

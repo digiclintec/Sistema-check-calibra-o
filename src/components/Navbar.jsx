@@ -315,7 +315,7 @@ export default function Navbar({
                       ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-500'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
-                  title="Carrinho & Devolução de Bombas aos Setores"
+                  title="Carrinho & Devolução de Equipamentos aos Setores"
                 >
                   <Truck className="w-3.5 h-3.5 shrink-0" />
                   <span>Carrinho & Devolução</span>
@@ -889,7 +889,7 @@ export default function Navbar({
                     ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-500'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-750'
                 }`}
-                title="Carrinho & Devolução de Bombas aos Setores"
+                title="Carrinho & Devolução de Equipamentos aos Setores"
               >
                 <Truck className="w-3.5 h-3.5 shrink-0" />
                 <span>Carrinho & Devolução</span>

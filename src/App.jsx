@@ -1569,15 +1569,17 @@ export default function App() {
 
     setEquipments(updated);
 
-    // Adiciona automaticamente todas as bombas conferidas diretamente à carga do carrinho de devolução
-    const checkedItems = updated.filter(item => {
-      const id = String(item.id || '').toLowerCase();
-      const code = String(item.codigoBarras || '').toLowerCase();
-      const tag = String(item.tag || '').toLowerCase();
-      const serie = String(item.serie || '').toLowerCase();
-      return idSet.has(id) || idSet.has(code) || idSet.has(tag) || idSet.has(serie);
-    });
-    addMultipleEquipmentsToCart(activePlanId, checkedItems);
+    // Adiciona automaticamente itens conferidos ao carrinho apenas quando o módulo estiver ativado
+    if (serviceConfig?.enableCarrinhoDevolucao) {
+      const checkedItems = updated.filter(item => {
+        const id = String(item.id || '').toLowerCase();
+        const code = String(item.codigoBarras || '').toLowerCase();
+        const tag = String(item.tag || '').toLowerCase();
+        const serie = String(item.serie || '').toLowerCase();
+        return idSet.has(id) || idSet.has(code) || idSet.has(tag) || idSet.has(serie);
+      });
+      addMultipleEquipmentsToCart(activePlanId, checkedItems);
+    }
     try {
       fetch('/api/batch-check', {
         method: 'POST',
@@ -1926,8 +1928,10 @@ export default function App() {
 
     setEquipments(updated);
 
-    // Adiciona automaticamente a bomba conferida diretamente à carga do carrinho de devolução
-    addEquipmentToCart(activePlanId, copy);
+    // Adiciona automaticamente ao carrinho apenas quando o módulo estiver ativado
+    if (serviceConfig?.enableCarrinhoDevolucao) {
+      addEquipmentToCart(activePlanId, copy);
+    }
     const reasonLabel = bestMatch.isExact ? '100% Exato' : `${bestMatch.matchingDigits} dígitos iguais`;
     showToast('success', `Check [${appliedLabels}] confirmado: ${targetItem.equipamento} (${targetItem.tag || targetItem.serie}) [${reasonLabel}]`);
 
@@ -2513,6 +2517,12 @@ export default function App() {
             onChangeModality={setActiveModality}
             serviceConfig={serviceConfig}
             onOpenServiceConfig={() => setServiceConfigModal({ isOpen: true, isInitialSetup: false })}
+            onToggleCarrinhoDevolucao={(enabled) => {
+              handleSaveServiceConfig({
+                ...serviceConfig,
+                enableCarrinhoDevolucao: Boolean(enabled)
+              });
+            }}
             soundEnabled={soundEnabled}
             setSoundEnabled={setSoundEnabled}
             onNavigateToConferencia={() => setActiveMainTab('conferencia')}
@@ -2621,8 +2631,8 @@ export default function App() {
               activeModality={activeModality}
             />
 
-            {/* Banner de Atalho para Devolução aos Setores quando houver bombas na remessa */}
-            {cartSeriesCount > 0 && (
+            {/* Banner de Atalho para Devolução aos Setores (apenas quando módulo Carrinho estiver ativo) */}
+            {serviceConfig?.enableCarrinhoDevolucao && cartSeriesCount > 0 && (
               <div className="bg-gradient-to-r from-emerald-950/70 via-slate-900 to-blue-950/50 border border-emerald-500/40 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg shadow-emerald-950/30 animate-fade-in">
                 <div className="flex items-center gap-3 w-full sm:w-auto min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
@@ -2634,11 +2644,11 @@ export default function App() {
                         Última Remessa
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono font-bold">
-                        {cartSeriesCount} {cartSeriesCount === 1 ? 'bomba' : 'bombas'}
+                        {cartSeriesCount} {cartSeriesCount === 1 ? 'equipamento' : 'equipamentos'}
                       </span>
                     </div>
                     <p className="text-xs text-slate-300 font-medium truncate sm:whitespace-normal">
-                      Bombas bipadas e prontas no carrinho para devolução aos setores.
+                      Equipamentos bipados e prontos no carrinho para devolução aos setores.
                     </p>
                   </div>
                 </div>
@@ -2844,7 +2854,7 @@ export default function App() {
         isOpen={isInstallModalOpen}
         onClose={() => setIsInstallModalOpen(false)}
         deferredPrompt={deferredPrompt}
-        cartBadgeCount={cartSeriesCount}
+        cartBadgeCount={serviceConfig?.enableCarrinhoDevolucao ? cartSeriesCount : 0}
         onNavigateToDevolucao={() => setActiveMainTab('devolucao')}
       />
 
@@ -3028,6 +3038,7 @@ export default function App() {
         checkedCount={stats.checked}
         totalCount={stats.total}
         stagedBadgeCount={scannerStagedCount}
+        enableCarrinhoDevolucao={Boolean(serviceConfig?.enableCarrinhoDevolucao)}
       />
 
       {/* Footer */}

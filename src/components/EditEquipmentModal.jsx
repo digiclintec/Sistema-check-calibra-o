@@ -18,6 +18,7 @@ import {
   Calendar
 } from 'lucide-react';
 import { calculateNextCalibration, computeCalibrationStatus } from './AddEquipmentModal';
+import { detectEquipmentCategory, EQUIPMENT_CATEGORIES } from '../utils/equipmentCategory';
 
 export default function EditEquipmentModal({
   isOpen,
@@ -32,6 +33,7 @@ export default function EditEquipmentModal({
   const [serie, setSerie] = useState('');
   const [codigoBarras, setCodigoBarras] = useState('');
   const [equipamento, setEquipamento] = useState('');
+  const [categoria, setCategoria] = useState('');
   const [modelo, setModelo] = useState('');
   const [fabricante, setFabricante] = useState('');
   const [setor, setSetor] = useState('');
@@ -55,6 +57,7 @@ export default function EditEquipmentModal({
       setSerie(equipment.serie || '');
       setCodigoBarras(equipment.codigoBarras || equipment.barcode || '');
       setEquipamento(equipment.equipamento || equipment.nome || '');
+      setCategoria(equipment.categoria || '');
       setModelo(equipment.modelo || '');
       setFabricante(equipment.fabricante || '');
       setSetor(equipment.setor || '');
@@ -118,6 +121,7 @@ export default function EditEquipmentModal({
         serie: serie.trim(),
         codigoBarras: codigoBarras.trim() || serie.trim() || tag.trim() || patrimonio.trim(),
         equipamento: equipamento.trim() || equipment.equipamento,
+        categoria: categoria.trim() || detectEquipmentCategory({ ...equipment, equipamento: equipamento.trim() || equipment.equipamento, modelo: modelo.trim() }).label,
         modelo: modelo.trim(),
         fabricante: fabricante.trim(),
         setor: setor.trim() || equipment.setor || 'Geral',
@@ -190,7 +194,7 @@ export default function EditEquipmentModal({
               )}
             </div>
             <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight truncate mt-0.5">
-              Editar Identificação da Bomba
+              Editar Identificação do Equipamento
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
               Corrija Número de Série, Tag/IDEC ou Código de Barras com confirmação por senha.
@@ -208,7 +212,7 @@ export default function EditEquipmentModal({
                 Equipamento Atual:
               </span>
               <div className="font-extrabold text-slate-900 dark:text-white truncate">
-                {equipment.equipamento || 'Bomba de Infusão'}
+                {equipment.equipamento || 'Equipamento Médico'}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 {equipment.fabricante} {equipment.modelo} • Setor: {equipment.setor || 'Geral'}
@@ -244,7 +248,7 @@ export default function EditEquipmentModal({
                 className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-800 text-slate-900 dark:text-white text-xs sm:text-sm font-mono font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-none shadow-xs"
               />
               <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
-                <span>O leitor e o OCR usam este número para encontrar a bomba.</span>
+                <span>O leitor e o OCR usam este número para encontrar o equipamento.</span>
                 {serie && (
                   <button
                     type="button"
@@ -365,9 +369,30 @@ export default function EditEquipmentModal({
                     type="text"
                     value={equipamento}
                     onChange={(e) => setEquipamento(e.target.value)}
-                    placeholder="Ex: Bomba de Infusão Peristáltica"
+                    placeholder="Ex: Ventilador Pulmonar, Monitor Multiparâmetro, Micropipeta..."
                     className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium"
                   />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-slate-600 dark:text-slate-300 block mb-1">
+                    Categoria do Equipamento:
+                  </label>
+                  <select
+                    value={categoria}
+                    onChange={(e) => setCategoria(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium"
+                  >
+                    <option value="">
+                      Automático ({detectEquipmentCategory({ equipamento, modelo }).label})
+                    </option>
+                    {EQUIPMENT_CATEGORIES.map(cat => (
+                      <option key={cat.id} value={cat.label}>
+                        {cat.label}
+                      </option>
+                    ))}
+                    <option value="Outros Equipamentos">Outros Equipamentos</option>
+                  </select>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">

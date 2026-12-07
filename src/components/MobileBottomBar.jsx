@@ -11,7 +11,8 @@ export default function MobileBottomBar({
   onCycleFilter,
   checkedCount,
   totalCount,
-  stagedBadgeCount = 0
+  stagedBadgeCount = 0,
+  enableCarrinhoDevolucao = false
 }) {
   return (
     <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 w-full max-w-full bg-surface-container-lowest/95 backdrop-blur-md border-t border-outline-variant px-3 py-2 flex items-center justify-around shadow-2xl safe-area-bottom">
@@ -36,25 +37,27 @@ export default function MobileBottomBar({
         </span>
       </button>
 
-      {/* Botão Devolução aos Setores (Substituindo Foto OCR) */}
-      <button
-        type="button"
-        onClick={onNavigateToDevolucao}
-        className="flex flex-col items-center justify-center px-2 py-1 text-slate-600 dark:text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400 active:scale-95 transition"
-        title="Carrinho e Devolução aos Setores"
-      >
-        <div className="relative">
-          <Truck className="w-5 h-5 text-emerald-500" />
-          {cartBadgeCount > 0 && (
-            <span className="absolute -top-1.5 -right-2.5 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-emerald-500 text-white shadow-xs animate-pulse">
-              {cartBadgeCount}
-            </span>
-          )}
-        </div>
-        <span className="text-[10px] font-bold mt-0.5 text-emerald-600 dark:text-emerald-400">
-          Devolução
-        </span>
-      </button>
+      {/* Botão Devolução aos Setores (exibido apenas se o módulo Carrinho estiver ativo) */}
+      {enableCarrinhoDevolucao && (
+        <button
+          type="button"
+          onClick={onNavigateToDevolucao}
+          className="flex flex-col items-center justify-center px-2 py-1 text-slate-600 dark:text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400 active:scale-95 transition"
+          title="Carrinho e Devolução aos Setores"
+        >
+          <div className="relative">
+            <Truck className="w-5 h-5 text-emerald-500" />
+            {cartBadgeCount > 0 && (
+              <span className="absolute -top-1.5 -right-2.5 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-emerald-500 text-white shadow-xs animate-pulse">
+                {cartBadgeCount}
+              </span>
+            )}
+          </div>
+          <span className="text-[10px] font-bold mt-0.5 text-emerald-600 dark:text-emerald-400">
+            Devolução
+          </span>
+        </button>
+      )}
 
       {/* Botão Principal de Captura / Bipar (Perfeitamente enquadrado dentro da barra) */}
       <button

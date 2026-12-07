@@ -23,7 +23,8 @@ import {
   Wrench,
   Radio,
   Check,
-  Palette
+  Palette,
+  Truck
 } from 'lucide-react';
 
 export default function TechnicianProfileTab({
@@ -34,6 +35,7 @@ export default function TechnicianProfileTab({
   onChangeModality,
   serviceConfig,
   onOpenServiceConfig,
+  onToggleCarrinhoDevolucao = null,
   soundEnabled = true,
   setSoundEnabled,
   onNavigateToConferencia,
@@ -231,7 +233,7 @@ export default function TechnicianProfileTab({
                 Opções de Checagem dos Serviços
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Configure como a planilha valida as bombas e quais modalidades estão habilitadas:
+                Configure como a planilha valida os equipamentos e quais módulos estão habilitados:
               </p>
             </div>
           </div>
@@ -309,6 +311,65 @@ export default function TechnicianProfileTab({
             </p>
           </div>
         </div>
+
+        {/* Opção direta de ativar ou NÃO ter Carrinho de Devolução */}
+        {onToggleCarrinhoDevolucao && (
+          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span className={`p-2 rounded-xl border shrink-0 ${
+                serviceConfig?.enableCarrinhoDevolucao
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                  : 'bg-slate-200/70 dark:bg-slate-700/60 text-slate-500 border-slate-300 dark:border-slate-600'
+              }`}>
+                <Truck className="w-4 h-4" />
+              </span>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                    Carrinho de Devolução aos Setores
+                  </h4>
+                  <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                    serviceConfig?.enableCarrinhoDevolucao
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                  }`}>
+                    {serviceConfig?.enableCarrinhoDevolucao ? 'Ativado' : 'Sem Carrinho'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {serviceConfig?.enableCarrinhoDevolucao
+                    ? 'A aba e a barra rápida de devolução aos setores estão visíveis.'
+                    : 'Operando sem carrinho de devolução (aba e atalhos ocultos).'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => onToggleCarrinhoDevolucao(false)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                  !serviceConfig?.enableCarrinhoDevolucao
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-600'
+                }`}
+              >
+                Sem Carrinho
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleCarrinhoDevolucao(true)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                  serviceConfig?.enableCarrinhoDevolucao
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-600'
+                }`}
+              >
+                Usar Carrinho
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ============================================================

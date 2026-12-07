@@ -337,7 +337,7 @@ export default function SerialScanModal({
                     Tirar Foto da Etiqueta
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">
-                    Abre a câmera do celular para fotografar a placa de série da bomba
+                    Abre a câmera do celular para fotografar a placa de série do equipamento
                   </p>
                 </div>
                 <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">

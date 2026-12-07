@@ -53,6 +53,7 @@ import { findBestEquipmentMatches } from '../utils/fuzzyMatch';
 import { parseCompositeBarcode } from '../utils/gs1Parser';
 import { MODALITIES, isEquipmentChecked, getCheckMeta } from '../utils/modalities';
 import { isNativeAndroidApp, scanWithNativeGoogleScanner } from '../utils/nativeBarcodeScanner';
+import { detectEquipmentCategory } from '../utils/equipmentCategory';
 import { 
   standardizeBarcodeReading, 
   scanIdecFromVideo, 
@@ -1447,7 +1448,7 @@ export default function ScannerModal({
       setLastScannedFeedback({
         status: 'not_found',
         code: cleanCode,
-        message: `Nenhuma bomba localizada${targetHint} para o código lido (${cleanCode.length > 25 ? cleanCode.substring(0, 25) + '...' : cleanCode}).`,
+        message: `Nenhum equipamento localizado${targetHint} para o código lido (${cleanCode.length > 25 ? cleanCode.substring(0, 25) + '...' : cleanCode}).`,
         timestamp: new Date().toLocaleTimeString('pt-BR')
       });
       return;
@@ -1478,7 +1479,7 @@ export default function ScannerModal({
         equipment: targetEq,
         meta,
         modalities: ['externa'],
-        message: `📦 ATENÇÃO: Esta bomba já foi recolhida e está em MANUTENÇÃO EXTERNA ${whoSent}${whenSent}! Bip bloqueado para não misturar com as bombas calibradas.`,
+        message: `📦 ATENÇÃO: Este equipamento já foi recolhido e está em MANUTENÇÃO EXTERNA ${whoSent}${whenSent}! Bip bloqueado para não misturar com os equipamentos calibrados.`,
         timestamp: new Date().toLocaleTimeString('pt-BR')
       });
       return;
@@ -1506,7 +1507,7 @@ export default function ScannerModal({
         equipment: targetEq,
         meta,
         modalities: effectiveMods,
-        message: `⚠️ ATENÇÃO: Esta bomba já possui [${modLabels}] concluída anteriormente ${whoChecked}${whenChecked}! Bip bloqueado para evitar duplicação.`,
+        message: `⚠️ ATENÇÃO: Este equipamento já possui [${modLabels}] concluída anteriormente ${whoChecked}${whenChecked}! Bip bloqueado para evitar duplicação.`,
         timestamp: new Date().toLocaleTimeString('pt-BR')
       });
       return;
@@ -1564,7 +1565,7 @@ export default function ScannerModal({
           code: cleanCode,
           match: bestMatch,
           equipment: targetEq,
-          message: `Esta bomba já está na fila abaixo (IDEC: ${targetEq.tag || 'N/A'} | Série: ${targetEq.serie || 'N/A'}).`,
+          message: `Este equipamento já está na fila abaixo (IDEC: ${targetEq.tag || 'N/A'} | Série: ${targetEq.serie || 'N/A'}).`,
           timestamp: new Date().toLocaleTimeString('pt-BR')
         });
         return prev;
@@ -2111,14 +2112,19 @@ export default function ScannerModal({
                             }`}>
                             {lastScannedFeedback.status === 'in_maintenance'
                               ? '📦 EM MANUTENÇÃO EXTERNA'
-                              : '⚠️ BOMBA JÁ CHECADA'}
+                              : '⚠️ EQUIPAMENTO JÁ CHECADO'}
                           </span>
+                          {lastScannedFeedback.equipment && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-white border border-white/25">
+                              {detectEquipmentCategory(lastScannedFeedback.equipment).shortLabel}
+                            </span>
+                          )}
                           <span className="text-[10px] opacity-75 font-mono">
                             {lastScannedFeedback.timestamp}
                           </span>
                         </div>
                         <div className="text-xs font-black text-white truncate mt-0.5">
-                          {lastScannedFeedback.equipment?.equipamento || 'Bomba de Infusão'}
+                          {lastScannedFeedback.equipment?.equipamento || 'Equipamento Médico'}
                         </div>
                         <div className="text-[10px] opacity-90 truncate font-mono">
                           🏷️ IDEC: <strong>{lastScannedFeedback.equipment?.tag || 'S/N'}</strong> • S/N: {lastScannedFeedback.equipment?.serie || 'N/A'}
@@ -2426,7 +2432,7 @@ export default function ScannerModal({
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <ListChecks className="w-4 h-4 text-blue-400" />
                   <h4 className="text-xs font-bold text-white uppercase tracking-wider">
-                    Fila Bipada ({stagedItems.length} {stagedItems.length === 1 ? 'bomba' : 'bombas'})
+                    Fila Bipada ({stagedItems.length} {stagedItems.length === 1 ? 'equipamento' : 'equipamentos'})
                   </h4>
                   <span className="text-[10px] font-bold text-blue-300 bg-blue-900/50 border border-blue-700/60 px-2 py-0.5 rounded-full">
                     {selectedModalities.map(m => MODALITIES[m]?.shortName || m).join(' + ')}
@@ -2478,9 +2484,9 @@ export default function ScannerModal({
                         type="button"
                         onClick={() => handleApplySectorToAllStaged(batchSector)}
                         className="px-2 py-0.5 bg-teal-500/20 hover:bg-teal-500/30 text-teal-300 border border-teal-500/40 rounded-lg text-[10px] font-bold shrink-0 transition"
-                        title="Aplicar este setor a todas as bombas da fila"
+                        title="Aplicar este setor a todos os equipamentos da fila"
                       >
-                        Aplicar a todas
+                        Aplicar a todos
                       </button>
                     )}
                   </div>
@@ -2508,19 +2514,20 @@ export default function ScannerModal({
                 )}
               </div>
 
-              {/* Lista Vazia ou Cards das Bombas */}
+              {/* Lista Vazia ou Cards dos Equipamentos */}
               {stagedItems.length === 0 ? (
                 <div className="flex-1 min-h-[90px] flex flex-col items-center justify-center text-center p-4 text-slate-500 border border-dashed border-slate-800/80 rounded-2xl bg-slate-900/20 my-auto">
                   <Layers className="w-6 h-6 mb-1 opacity-40 text-blue-400" />
-                  <p className="text-xs font-semibold text-slate-300">Nenhuma bomba na fila ainda</p>
+                  <p className="text-xs font-semibold text-slate-300">Nenhum equipamento na fila ainda</p>
                   <p className="text-[11px] text-slate-500 mt-0.5 max-w-sm">
-                    Aponte a câmera para o código da bomba. Cada bomba bipada aparecerá aqui nesta lista instantaneamente!
+                    Aponte a câmera para o código do equipamento. Cada item bipado aparecerá aqui nesta lista instantaneamente!
                   </p>
                 </div>
               ) : (
                 <div className="space-y-2 pb-2">
                   {stagedItems.map((item, idx) => {
                     const eq = item.equipment;
+                    const eqCategory = detectEquipmentCategory(eq);
                     const match = item.match;
                     const isTopNewest = idx === 0;
 
@@ -2534,7 +2541,7 @@ export default function ScannerModal({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            {/* Número da bomba na fila */}
+                            {/* Número do equipamento na fila */}
                             <div className={`w-6 h-6 rounded-lg flex items-center justify-center font-extrabold text-xs shrink-0 border ${isTopNewest
                                 ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-black'
                                 : 'bg-blue-600/20 text-blue-400 border-blue-500/30'
@@ -2545,12 +2552,15 @@ export default function ScannerModal({
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="font-extrabold text-white text-xs sm:text-sm truncate">
-                                  {eq.equipamento || 'Bomba de Infusão'}
+                                  {eq.equipamento || 'Equipamento Médico'}
+                                </span>
+                                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${eqCategory.badgeClass}`}>
+                                  {eqCategory.shortLabel}
                                 </span>
 
                                 {isTopNewest && (
                                   <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 animate-pulse">
-                                    ⚡ Recém Bipada
+                                    ⚡ Recém Bipado
                                   </span>
                                 )}
                               </div>
@@ -2611,7 +2621,7 @@ export default function ScannerModal({
                                 ? 'bg-teal-500 text-slate-950 border-teal-400 font-extrabold ring-2 ring-teal-400/40'
                                 : 'text-teal-300 bg-teal-950/70 hover:bg-teal-900 border-teal-700/80 hover:border-teal-400'
                             }`}
-                            title="Toque para alterar o setor de recolhimento desta bomba"
+                            title="Toque para alterar o setor de recolhimento deste equipamento"
                           >
                             <MapPin className="w-2.5 h-2.5 text-teal-400 shrink-0" />
                             <span>Setor: <strong className="text-white underline decoration-teal-400/60">{item.setorRetirada || eq.setor_retirada || eq.setor || 'Definir'}</strong></span>
@@ -2653,7 +2663,7 @@ export default function ScannerModal({
                             <div className="flex items-center justify-between gap-1">
                               <span className="text-[10px] font-black text-teal-300 uppercase tracking-wide flex items-center gap-1">
                                 <MapPin className="w-3 h-3 text-teal-400" />
-                                <span>Alterar Setor de Recolhimento desta bomba:</span>
+                                <span>Alterar Setor de Recolhimento deste equipamento:</span>
                               </span>
                               <button
                                 type="button"
@@ -2751,8 +2761,8 @@ export default function ScannerModal({
                   <CheckCircle className="w-4 h-4 stroke-[2.5] shrink-0" />
                   <span className="truncate">
                     {isExternalMode
-                      ? `Confirmar Manut. Externa (${stagedItems.length} ${stagedItems.length === 1 ? 'bomba' : 'bombas'})`
-                      : `Confirmar Calibração Completa (${stagedItems.length} ${stagedItems.length === 1 ? 'bomba' : 'bombas'})`
+                      ? `Confirmar Manut. Externa (${stagedItems.length} ${stagedItems.length === 1 ? 'equipamento' : 'equipamentos'})`
+                      : `Confirmar Calibração Completa (${stagedItems.length} ${stagedItems.length === 1 ? 'equipamento' : 'equipamentos'})`
                     }
                   </span>
                 </button>

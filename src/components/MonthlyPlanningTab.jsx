@@ -40,6 +40,7 @@ import {
   Radio
 } from 'lucide-react';
 import { parseEquipmentFile } from '../utils/fileEquipmentParser.js';
+import { detectEquipmentCategory } from '../utils/equipmentCategory.js';
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -2075,7 +2076,7 @@ export default function MonthlyPlanningTab({
                   type="text"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="Ex: Plano Anual de Calibração 2026, Bombas Terumo UTI..."
+                  placeholder="Ex: Plano Anual 2026, Ventiladores & Monitores UTI..."
                   className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
                   required
                 />
@@ -2160,7 +2161,7 @@ export default function MonthlyPlanningTab({
                 <textarea
                   value={newDescricao}
                   onChange={(e) => setNewDescricao(e.target.value)}
-                  placeholder="Ex: Calibração de rotina de todas as bombas de infusão do hospital..."
+                  placeholder="Ex: Calibração de rotina de todos os equipamentos hospitalares (ventiladores, monitores, bombas, micropipetas)..."
                   rows={2}
                   className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 resize-none"
                 />
@@ -2455,8 +2456,13 @@ export default function MonthlyPlanningTab({
                       className="p-3 rounded-2xl bg-surface-container border border-outline-variant flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs sm:text-sm font-bold text-on-surface truncate">
-                          {eq.equipamento}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs sm:text-sm font-bold text-on-surface truncate">
+                            {eq.equipamento}
+                          </span>
+                          <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${detectEquipmentCategory(eq).badgeClass}`}>
+                            {detectEquipmentCategory(eq).shortLabel}
+                          </span>
                         </div>
                         <div className="flex items-center gap-2 mt-1 text-[11px] text-on-surface-variant font-mono flex-wrap">
                           <span className="px-1.5 py-0.5 rounded bg-primary-container text-on-primary-container font-bold">

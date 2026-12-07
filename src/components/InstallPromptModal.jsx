@@ -117,7 +117,7 @@ export default function InstallPromptModal({
           </div>
         )}
 
-        {/* Atalho direto para Devolução de Bombas se houver itens no carrinho */}
+        {/* Atalho direto para Devolução de Equipamentos se houver itens no carrinho */}
         {cartBadgeCount > 0 && onNavigateToDevolucao && (
           <div className="mx-4 sm:mx-5 my-3 p-3.5 bg-gradient-to-r from-emerald-950/70 via-slate-900 to-blue-950/50 border border-emerald-500/40 rounded-2xl flex items-center justify-between gap-3 shadow-lg shadow-emerald-950/30 animate-fade-in">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -126,10 +126,10 @@ export default function InstallPromptModal({
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-bold text-white truncate flex items-center gap-1.5">
-                  <span>Última Remessa: {cartBadgeCount} {cartBadgeCount === 1 ? 'bomba pronta' : 'bombas prontas'}</span>
+                  <span>Última Remessa: {cartBadgeCount} {cartBadgeCount === 1 ? 'equipamento pronto' : 'equipamentos prontos'}</span>
                 </p>
                 <p className="text-[11px] text-slate-300 truncate">
-                  Bomba(s) bipada(s) já na carga do carrinho
+                  Equipamento(s) bipado(s) já na carga do carrinho
                 </p>
               </div>
             </div>
