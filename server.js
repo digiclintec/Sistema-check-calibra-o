@@ -3138,18 +3138,20 @@ app.get('/api/arkmeds/plans/:planId/equipments', async (req, res) => {
   }
 });
 
-// Habilitar Plano do Arkmeds no CalibraCheck (Inicia Conferência do Plano)
-app.post('/api/arkmeds/plans/enable', async (req, res) => {
+// Habilitar ou Duplicar Plano do Arkmeds no CalibraCheck (Cria planilha pronta para bipagem e visualização)
+async function handleEnableOrDuplicateArkmedsPlan(req, res, forceDuplicate = false) {
   try {
-    const { planId, planTitle, hospitalId } = req.body || {};
+    const { planId, planTitle, hospitalId, customTitle, mode } = req.body || {};
     if (!planId) {
       return res.status(400).json({ success: false, message: 'ID do plano do Arkmeds é obrigatório.' });
     }
 
-    // Busca equipamentos no Arkmeds (SOMENTE LEITURA)
+    const shouldDuplicate = forceDuplicate || mode === 'duplicate';
+
+    // Busca equipamentos atualizados direto no Arkmeds (SOMENTE LEITURA)
     const eqResult = await fetchArkmedsPlanEquipments(planId);
     if (!eqResult.equipments || eqResult.equipments.length === 0) {
-      return res.status(404).json({ success: false, message: 'Nenhum equipamento retornado para este plano no Arkmeds.' });
+      return res.status(404).json({ success: false, message: 'Nenhum equipamento encontrado dentro deste plano no Arkmeds.' });
     }
 
     const db = readDb();
@@ -3162,58 +3164,111 @@ app.post('/api/arkmeds/plans/enable', async (req, res) => {
 
     hosp.plans = hosp.plans || [];
 
-    // Verifica se já existe um plano no CalibraCheck vinculado a este arkmedsPlanId
-    let plan = hosp.plans.find(p => p.arkmedsPlanId === String(planId) || p.id === `plan_arkmeds_${planId}`);
+    const existingSameArk = hosp.plans.filter(
+      p => p.arkmedsPlanId === String(planId) || p.id === `plan_arkmeds_${planId}`
+    );
 
     const curYear = new Date().getFullYear();
-    const title = planTitle || `Plano Arkmeds: ${planId}`;
+    const baseTitle = customTitle || planTitle || `Plano Arkmeds: ${planId}`;
+    let plan = null;
+
+    if (!shouldDuplicate) {
+      plan = existingSameArk[0] || null;
+    }
 
     if (!plan) {
+      const copyCount = existingSameArk.length;
+      const finalTitle = shouldDuplicate && copyCount > 0
+        ? `${baseTitle} (Cópia ${copyCount + 1})`
+        : baseTitle;
+
+      const uniqueId = shouldDuplicate
+        ? `plan_arkdup_${planId}_${Date.now()}`
+        : `plan_arkmeds_${planId}`;
+
+      // Gera IDs únicos por cópia para não colidir cache/fila se duplicado mais de uma vez
+      const copiedEquipments = eqResult.equipments.map((eq, idx) => ({
+        ...eq,
+        id: shouldDuplicate ? `${uniqueId}_eq_${idx + 1}` : eq.id,
+        checado: false,
+        check_calibracao: false,
+        check_preventiva: false,
+        check_seguranca: false,
+        check_externa: false,
+        dataCheck: null
+      }));
+
       plan = {
-        id: `plan_arkmeds_${planId}`,
+        id: uniqueId,
         arkmedsPlanId: String(planId),
-        title,
+        title: finalTitle,
         tipo: 'mensal',
         ano: String(curYear),
         mes: 'Arkmeds',
+        status: 'em_andamento',
         dataInicio: `${curYear}-01-01`,
         dataFim: `${curYear}-12-31`,
-        fileName: `Arkmeds_${planId}.xlsx`,
-        equipments: eqResult.equipments,
+        fileName: `${finalTitle.replace(/[\\/:*?"<>|]/g, '_')}.xlsx`,
+        equipments: copiedEquipments,
         createdAt: new Date().toISOString(),
+        lastSyncedAt: new Date().toISOString(),
         lastUpdated: Date.now(),
-        origem: 'arkmeds'
+        origem: 'arkmeds',
+        duplicatedFromArkmeds: true
       };
       hosp.plans.push(plan);
     } else {
-      // Atualiza lista de equipamentos preservando os já checados localmente pelo técnico
-      const checkedTagsOrCodes = new Map();
+      // Atualiza lista de equipamentos preservando os já checados localmente (todas as modalidades!)
+      const checkedByKeys = new Map();
       (plan.equipments || []).forEach(eq => {
-        if (eq.checado) {
-          const key = (eq.tag || eq.serie || eq.codigoBarras || '').toLowerCase();
-          if (key) checkedTagsOrCodes.set(key, eq);
+        const hasAnyCheck = Boolean(eq.checado || eq.check_calibracao || eq.check_preventiva || eq.check_seguranca || eq.check_externa);
+        if (hasAnyCheck) {
+          const keys = [eq.tag, eq.serie, eq.codigoBarras].filter(Boolean).map(k => String(k).trim().toLowerCase());
+          keys.forEach(k => checkedByKeys.set(k, eq));
         }
       });
 
       plan.equipments = eqResult.equipments.map(newEq => {
-        const key = (newEq.tag || newEq.serie || newEq.codigoBarras || '').toLowerCase();
-        if (checkedTagsOrCodes.has(key)) {
-          const existing = checkedTagsOrCodes.get(key);
+        const keys = [newEq.tag, newEq.serie, newEq.codigoBarras].filter(Boolean).map(k => String(k).trim().toLowerCase());
+        let existing = null;
+        for (const k of keys) {
+          if (checkedByKeys.has(k)) {
+            existing = checkedByKeys.get(k);
+            break;
+          }
+        }
+        if (existing) {
           return {
             ...newEq,
-            checado: true,
-            dataCheck: existing.dataCheck,
-            tecnico: existing.tecnico || existing.usuarioCheck
+            checado: Boolean(existing.checado),
+            check_calibracao: Boolean(existing.check_calibracao),
+            data_calibracao: existing.data_calibracao || null,
+            usuario_calibracao: existing.usuario_calibracao || null,
+            check_preventiva: Boolean(existing.check_preventiva),
+            data_preventiva: existing.data_preventiva || null,
+            usuario_preventiva: existing.usuario_preventiva || null,
+            check_seguranca: Boolean(existing.check_seguranca),
+            data_seguranca: existing.data_seguranca || null,
+            usuario_seguranca: existing.usuario_seguranca || null,
+            check_externa: Boolean(existing.check_externa),
+            data_externa: existing.data_externa || null,
+            usuario_externa: existing.usuario_externa || null,
+            motivo_externa: existing.motivo_externa || null,
+            setor_retirada: existing.setor_retirada || newEq.setor,
+            dataCheck: existing.dataCheck || null,
+            conferidoPor: existing.conferidoPor || existing.tecnico || existing.usuarioCheck || null,
+            tecnico: existing.tecnico || existing.usuarioCheck || null
           };
         }
         return newEq;
       });
 
-      plan.title = title;
+      plan.title = baseTitle;
+      plan.lastSyncedAt = new Date().toISOString();
       plan.lastUpdated = Date.now();
     }
 
-    // Ativa o plano como corrente no hospital
+    // Ativa o plano como corrente no hospital para bipagem e visualização imediata da planilha
     hosp.activePlanId = plan.id;
     hosp.equipments = plan.equipments;
     hosp.lastUpdated = Date.now();
@@ -3224,16 +3279,22 @@ app.post('/api/arkmeds/plans/enable', async (req, res) => {
     res.json({
       success: true,
       plan,
+      duplicated: shouldDuplicate,
       totalEquipments: plan.equipments.length,
       hospitalId: hosp.id,
       hospitalName: hosp.name,
-      message: `Plano "${title}" habilitado com sucesso (${plan.equipments.length} equipamentos carregados)!`
+      message: shouldDuplicate
+        ? `Plano "${plan.title}" duplicado para o sistema com ${plan.equipments.length} aparelhos prontos para bipagem!`
+        : `Plano "${plan.title}" sincronizado com sucesso (${plan.equipments.length} aparelhos)!`
     });
   } catch (err) {
-    console.error('[Arkmeds] Erro ao habilitar plano:', err.message);
+    console.error('[Arkmeds] Erro ao habilitar/duplicar plano:', err.message);
     res.status(500).json({ success: false, message: err.message });
   }
-});
+}
+
+app.post('/api/arkmeds/plans/enable', (req, res) => handleEnableOrDuplicateArkmedsPlan(req, res, false));
+app.post('/api/arkmeds/plans/duplicate', (req, res) => handleEnableOrDuplicateArkmedsPlan(req, res, true));
 
 // ---------------- DOWNLOAD APK & PWA ASSETLINKS ROUTES ---------------- //
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import ModalityBar from './ModalityBar';
 import { MODALITIES } from '../utils/modalities';
+import { THEME_LIST } from '../utils/themes';
 import { 
   User, 
   Settings, 
@@ -21,7 +22,8 @@ import {
   Target, 
   Wrench,
   Radio,
-  Check
+  Check,
+  Palette
 } from 'lucide-react';
 
 export default function TechnicianProfileTab({
@@ -35,7 +37,9 @@ export default function TechnicianProfileTab({
   soundEnabled = true,
   setSoundEnabled,
   onNavigateToConferencia,
-  onLogout
+  onLogout,
+  activeTheme = 'dark-navy',
+  onChangeTheme = null
 }) {
   const isMaster = currentUser?.role === 'master';
   const currentMod = MODALITIES[activeModality] || MODALITIES.calibracao;
@@ -51,7 +55,7 @@ export default function TechnicianProfileTab({
     <div className="w-full max-w-5xl mx-auto space-y-4 sm:space-y-6 pb-20 animate-in fade-in duration-200">
       
       {/* Top Header Card com Identificação do Técnico */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden">
+      <div className="bg-surface-container border border-outline-variant rounded-3xl p-4 sm:p-6 shadow-sm relative overflow-hidden">
         {/* Glow de fundo */}
         <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -109,9 +113,75 @@ export default function TechnicianProfileTab({
       </div>
 
       {/* ============================================================
+          BLOCO 0: ESCOLHA DO TEMA VISUAL DO SISTEMA (3 TEMAS)
+      ============================================================ */}
+      {onChangeTheme && (
+        <div className="bg-surface-container border border-outline-variant rounded-3xl p-4 sm:p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-2.5">
+            <span className="p-2 rounded-xl bg-primary-container text-on-primary-container border border-primary/30">
+              <Palette className="w-5 h-5" />
+            </span>
+            <div>
+              <h3 className="font-headline text-base font-black text-on-surface">
+                Aparência e Cores do Sistema (3 Temas)
+              </h3>
+              <p className="text-xs text-on-surface-variant">
+                Toque em um dos 3 visuais abaixo para mudar as cores da tela na hora:
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {THEME_LIST.map((t) => {
+              const isSelected = activeTheme === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => onChangeTheme(t.id)}
+                  className={`p-3.5 rounded-2xl border text-left transition flex flex-col justify-between gap-3 active:scale-[0.98] ${
+                    isSelected
+                      ? 'border-primary ring-2 ring-primary/40 bg-primary-container/30 shadow-md'
+                      : 'border-outline-variant bg-surface-container-low hover:border-primary/50'
+                  }`}
+                >
+                  {/* Mini preview visual */}
+                  <div
+                    className="w-full h-14 rounded-xl p-2 border border-black/10 flex flex-col justify-between overflow-hidden"
+                    style={{ backgroundColor: t.preview.bg }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="h-2 w-12 rounded-full opacity-80" style={{ backgroundColor: t.preview.text }} />
+                      <span className="h-3 w-7 rounded-md" style={{ backgroundColor: t.preview.primary }} />
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <div className="h-4 flex-1 rounded-md" style={{ backgroundColor: t.preview.surface }} />
+                      <div className="h-4 w-6 rounded-md opacity-90" style={{ backgroundColor: t.preview.secondary }} />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs sm:text-sm font-black text-on-surface">{t.name}</div>
+                      <div className="text-[11px] text-on-surface-variant">{t.description}</div>
+                    </div>
+                    {isSelected && (
+                      <span className="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0">
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================
           BLOCO 1: PAINEL DA FRENTE DE TRABALHO / EQUIPE ATIVA
       ============================================================ */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-6 shadow-sm space-y-4">
+      <div className="bg-surface-container border border-outline-variant rounded-3xl p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <div className="flex items-center gap-2">

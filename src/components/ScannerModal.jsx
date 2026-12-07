@@ -37,7 +37,8 @@ import {
   Pencil,
   Save,
   Eye,
-  Tag
+  Tag,
+  QrCode
 } from 'lucide-react';
 import {
   playSuccessSound,
@@ -59,19 +60,37 @@ import {
   normalizeIdec 
 } from '../utils/idecParser';
 
-// Suporte a todos os formatos padrão industriais e hospitalares
+// Suporte a todos os formatos padrão industriais e hospitalares (2D QR/DataMatrix/Aztec/PDF417 + 1D Code128/Code39/EAN/ITF)
 const SUPPORTED_FORMATS = [
+  Html5QrcodeSupportedFormats.QR_CODE,
+  Html5QrcodeSupportedFormats.DATA_MATRIX,
+  Html5QrcodeSupportedFormats.AZTEC,
+  Html5QrcodeSupportedFormats.PDF_417,
   Html5QrcodeSupportedFormats.CODE_128,
   Html5QrcodeSupportedFormats.CODE_39,
-  Html5QrcodeSupportedFormats.EAN_13,
-  Html5QrcodeSupportedFormats.EAN_8,
   Html5QrcodeSupportedFormats.CODE_93,
   Html5QrcodeSupportedFormats.CODABAR,
   Html5QrcodeSupportedFormats.ITF,
+  Html5QrcodeSupportedFormats.EAN_13,
+  Html5QrcodeSupportedFormats.EAN_8,
   Html5QrcodeSupportedFormats.UPC_A,
   Html5QrcodeSupportedFormats.UPC_E,
-  Html5QrcodeSupportedFormats.QR_CODE,
-  Html5QrcodeSupportedFormats.DATA_MATRIX,
+];
+
+const PREFERRED_NATIVE_FORMATS = [
+  'qr_code',
+  'data_matrix',
+  'aztec',
+  'pdf417',
+  'code_128',
+  'code_39',
+  'code_93',
+  'codabar',
+  'ean_13',
+  'ean_8',
+  'itf',
+  'upc_a',
+  'upc_e'
 ];
 
 export default function ScannerModal({
@@ -104,7 +123,8 @@ export default function ScannerModal({
   const [zoomCaps, setZoomCaps] = useState(null); // Capacidades de zoom óptico { min, max, step }
   const [activeLensLabel, setActiveLensLabel] = useState('🎯 50MP Principal');
   const [viewMode, setViewMode] = useState('split'); // 'split' | 'full_camera'
-  const [reticleType, setReticleType] = useState('1d'); // '1d' (Linha Laser) | '2d' (Caixa QR)
+  const [scanProfile, setScanProfile] = useState('auto'); // 'auto' | 'qr' | '1d'
+  const [isCapturingHd, setIsCapturingHd] = useState(false);
   const [isReadingIdec, setIsReadingIdec] = useState(false);
   const [idecReadStatus, setIdecReadStatus] = useState('');
 
@@ -497,6 +517,78 @@ export default function ScannerModal({
   const nativeDetectorActiveRef = useRef(false);
   const nativeDetectorRafRef = useRef(null);
   const isStartingRef = useRef(false);
+  const equipmentsRef = useRef(equipments);
+  const searchTargetRef = useRef('all');
+  const scanProfileRef = useRef(scanProfile);
+  const handleDecodedRef = useRef(null);
+
+  useEffect(() => {
+    equipmentsRef.current = equipments;
+  }, [equipments]);
+
+  useEffect(() => {
+    searchTargetRef.current = searchTarget;
+  }, [searchTarget]);
+
+  useEffect(() => {
+    scanProfileRef.current = scanProfile;
+  }, [scanProfile]);
+
+  /**
+   * Classifica e escolhe o melhor código quando múltiplos códigos de barras/QR
+   * aparecem no mesmo quadro (ex: etiqueta Philips com REF, SN, UDI DataMatrix e KC juntos)
+   */
+  const pickBestDetectedCode = (barcodesList) => {
+    if (!barcodesList || barcodesList.length === 0) return null;
+    const valid = barcodesList.filter(b => b && b.rawValue && String(b.rawValue).trim().length >= 2);
+    if (valid.length === 0) return null;
+    if (valid.length === 1) return valid[0].rawValue;
+
+    const eqList = equipmentsRef.current || [];
+    const targetMode = searchTargetRef.current || 'all';
+
+    let bestItem = valid[0];
+    let bestScore = -9999;
+
+    for (const b of valid) {
+      const raw = String(b.rawValue).trim();
+      const std = standardizeBarcodeReading(raw, eqList);
+      const fmt = String(b.format || '').toLowerCase();
+      let score = 0;
+
+      // 1. Maior prioridade: corresponde a um equipamento cadastrado no plano
+      const matches = findBestEquipmentMatches(std, eqList, targetMode);
+      if (matches && matches.length > 0) {
+        score += 2000 + (matches[0].confidence || 0);
+      }
+
+      // 2. QR Code (Arkmeds) e DataMatrix (UDI) têm prioridade sobre códigos REF curtos
+      if (fmt === 'qr_code' || fmt === 'data_matrix' || fmt === 'aztec') {
+        score += 500;
+      }
+
+      // 3. Código GS1 composto ou URL Arkmeds
+      if (raw.includes('/qr_code/') || raw.includes('arkmeds.com')) {
+        score += 450;
+      } else {
+        const parsed = parseCompositeBarcode(raw);
+        if (parsed.isGS1 && parsed.serialNumber) score += 400;
+        else if (parsed.serialNumber) score += 200;
+      }
+
+      // 4. Penaliza códigos muito curtos (geralmente REF ou Service#) quando há códigos maiores na etiqueta
+      if (/^\d{3,6}$/.test(std)) {
+        score -= 150;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestItem = b;
+      }
+    }
+
+    return bestItem.rawValue;
+  };
 
   // Inicializa câmera ao abrir o modal com descoberta inteligente de hardware
   useEffect(() => {
@@ -636,15 +728,21 @@ export default function ScannerModal({
         fps: 30, // 30 FPS para leitura instantânea e sem lag
         videoConstraints: videoConstraints,
         qrbox: (viewfinderWidth, viewfinderHeight) => {
-          // Ampla área horizontal cobrindo 96% da largura útil sem cortar códigos 1D longos
-          const width = Math.floor(viewfinderWidth * 0.96);
-          const height = Math.floor(Math.min(viewfinderHeight * 0.85, 360));
-          return {
-            width: Math.max(width, 280),
-            height: Math.max(height, 150)
-          };
+          const profile = scanProfileRef.current;
+          const safeMaxW = Math.max(160, viewfinderWidth - 16);
+          const safeMaxH = Math.max(110, viewfinderHeight - 16);
+          if (profile === 'qr') {
+            // Caixa quadrada centralizada para QR Code / DataMatrix UDI
+            const side = Math.min(safeMaxW, safeMaxH, Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.85));
+            const finalSide = Math.max(110, side);
+            return { width: finalSide, height: finalSide };
+          }
+          // Ampla área cobrindo até 92% da largura útil sem cortar códigos 1D longos nem exceder o container
+          const width = Math.min(safeMaxW, Math.max(200, Math.floor(viewfinderWidth * 0.92)));
+          const height = Math.min(safeMaxH, Math.max(110, Math.floor(viewfinderHeight * 0.84)));
+          return { width, height };
         },
-        disableFlip: true,
+        disableFlip: false,
       };
 
       // Configuração exata para o Html5Qrcode respeitar a lente física solicitada
@@ -656,7 +754,11 @@ export default function ScannerModal({
         cameraConfig,
         config,
         (decodedText) => {
-          handleDecoded(decodedText);
+          if (handleDecodedRef.current) {
+            handleDecodedRef.current(decodedText);
+          } else {
+            handleDecoded(decodedText);
+          }
         },
         () => {
           // Quadros sem código, fluxo contínuo silencioso
@@ -696,45 +798,44 @@ export default function ScannerModal({
       } catch (e) { }
 
       // ESTRUTURA GOOGLE ML KIT (Android Chrome / Google Play Services Engine):
-      // Leitura automática contínua em tempo real (como no tablet)
+      // Leitura automática contínua em tempo real com suporte a múltiplos formatos (QR, DataMatrix UDI, Code128, etc.)
       if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
         try {
-          const nativeDetector = new window.BarcodeDetector({
-            formats: [
-              'code_128',
-              'code_39',
-              'code_93',
-              'ean_13',
-              'ean_8',
-              'data_matrix',
-              'qr_code',
-              'itf',
-              'upc_a',
-              'upc_e'
-            ]
-          });
+          let supportedFormats = ['qr_code', 'data_matrix', 'code_128', 'code_39', 'ean_13'];
+          if (typeof window.BarcodeDetector.getSupportedFormats === 'function') {
+            const avail = await window.BarcodeDetector.getSupportedFormats();
+            const filtered = PREFERRED_NATIVE_FORMATS.filter(f => avail.includes(f));
+            if (filtered.length > 0) supportedFormats = filtered;
+          }
+
+          const nativeDetector = new window.BarcodeDetector({ formats: supportedFormats });
 
           nativeDetectorActiveRef.current = true;
           let isNativeDetecting = false;
+          let frameTick = 0;
+
           const runNativeLoop = async () => {
             if (!nativeDetectorActiveRef.current) return;
             if (!isNativeDetecting) {
               const videoEl = document.querySelector('#barcode-reader-box video');
               if (videoEl && videoEl.readyState >= 2 && !videoEl.paused) {
                 isNativeDetecting = true;
+                frameTick++;
                 try {
-                  // 1. Detecção nativa ultra-rápida no quadro completo (como no tablet)
+                  // 1. Detecção nativa ultra-rápida no quadro completo
                   let barcodes = await nativeDetector.detect(videoEl);
 
-                  // 2. Se não detectou no quadro todo (ex: código pequeno ou com pouca luz), tenta recorte central ampliado
+                  // 2. Se não detectou no quadro todo (ex: DataMatrix UDI pequeno ou QR distante),
+                  //    tenta recorte central ampliado adaptado ao perfil ativo (2D quadrado ou 1D amplo)
                   const vw = videoEl.videoWidth;
                   const vh = videoEl.videoHeight;
-                  if ((!barcodes || barcodes.length === 0) && vw > 400 && vh > 300) {
+                  if ((!barcodes || barcodes.length === 0) && vw > 360 && vh > 240) {
                     try {
-                      const cropW = Math.round(vw * 0.80);
-                      const cropH = Math.round(vh * 0.50);
-                      const cropX = Math.round((vw - cropW) / 2);
-                      const cropY = Math.round((vh - cropH) / 2);
+                      const isQrFocus = scanProfileRef.current === 'qr' || (frameTick % 2 === 0);
+                      const cropW = isQrFocus ? Math.round(Math.min(vw, vh) * 0.72) : Math.round(vw * 0.85);
+                      const cropH = isQrFocus ? Math.round(Math.min(vw, vh) * 0.72) : Math.round(vh * 0.55);
+                      const cropX = Math.max(0, Math.round((vw - cropW) / 2));
+                      const cropY = Math.max(0, Math.round((vh - cropH) / 2));
                       const roiBitmap = await createImageBitmap(videoEl, cropX, cropY, cropW, cropH);
                       barcodes = await nativeDetector.detect(roiBitmap);
                       roiBitmap.close();
@@ -742,10 +843,12 @@ export default function ScannerModal({
                   }
 
                   if (barcodes && barcodes.length > 0) {
-                    for (const b of barcodes) {
-                      if (b.rawValue) {
-                        handleDecoded(b.rawValue);
-                        break;
+                    const bestRaw = pickBestDetectedCode(barcodes);
+                    if (bestRaw) {
+                      if (handleDecodedRef.current) {
+                        handleDecodedRef.current(bestRaw);
+                      } else {
+                        handleDecoded(bestRaw);
                       }
                     }
                   }
@@ -1490,6 +1593,130 @@ export default function ScannerModal({
     });
   };
 
+  // Mantém referência sempre atualizada para callbacks assíncronos de câmera (zero stale closure)
+  handleDecodedRef.current = handleDecoded;
+
+  /**
+   * Captura Quadro HD Multi-Ângulo (Quadro completo + Zoom 2D Central Alto Contraste + Rotação 90°)
+   * Ideal para UDI DataMatrix pequeno (Philips), QR Code com reflexo (Arkmeds) e Barras Verticais (Injectomat)
+   */
+  const handleCaptureHdFrame = async () => {
+    if (isCapturingHd) return;
+    const videoEl = document.querySelector('#barcode-reader-box video');
+    if (!videoEl || !videoEl.videoWidth || !videoEl.videoHeight) {
+      setFocusFeedbackText('⚠️ Câmera inicializando...');
+      setTimeout(() => setFocusFeedbackText(''), 2000);
+      return;
+    }
+
+    setIsCapturingHd(true);
+    setFocusFeedbackText('📸 Analisando QR / DataMatrix / Barras 90°...');
+    if (navigator.vibrate) navigator.vibrate(30);
+
+    try {
+      const vw = videoEl.videoWidth;
+      const vh = videoEl.videoHeight;
+
+      const buildCanvasBlob = (drawFn, w, h, boostContrast = false) => new Promise((resolve) => {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        drawFn(ctx, c);
+        if (boostContrast) {
+          try {
+            const img = ctx.getImageData(0, 0, w, h);
+            const d = img.data;
+            const f = 1.55;
+            for (let i = 0; i < d.length; i += 4) {
+              const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+              const v = Math.min(255, Math.max(0, (g - 128) * f + 128));
+              d[i] = d[i + 1] = d[i + 2] = v;
+            }
+            ctx.putImageData(img, 0, 0);
+          } catch (e) {}
+        }
+        c.toBlob((blob) => resolve({ canvas: c, blob }), 'image/jpeg', 0.94);
+      });
+
+      const side = Math.round(Math.min(vw, vh) * 0.75);
+      const sx = Math.max(0, Math.round((vw - side) / 2));
+      const sy = Math.max(0, Math.round((vh - side) / 2));
+
+      // 1. Quadro completo, 2. Centro 2D ampliado alto-contraste (UDI/QR), 3. Rotacionado 90° (Barras verticais)
+      const passes = await Promise.all([
+        buildCanvasBlob((ctx) => ctx.drawImage(videoEl, 0, 0, vw, vh), vw, vh, false),
+        buildCanvasBlob((ctx) => ctx.drawImage(videoEl, sx, sy, side, side, 0, 0, side, side), side, side, true),
+        buildCanvasBlob((ctx) => {
+          ctx.translate(vh / 2, vw / 2);
+          ctx.rotate(Math.PI / 2);
+          ctx.drawImage(videoEl, -vw / 2, -vh / 2, vw, vh);
+        }, vh, vw, true)
+      ]);
+
+      let foundCode = null;
+
+      // Motor 1: BarcodeDetector nativo (ML Kit) nos 3 passes
+      if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
+        try {
+          let formats = ['qr_code', 'data_matrix', 'code_128', 'code_39', 'ean_13'];
+          if (typeof window.BarcodeDetector.getSupportedFormats === 'function') {
+            const avail = await window.BarcodeDetector.getSupportedFormats();
+            const f = PREFERRED_NATIVE_FORMATS.filter(x => avail.includes(x));
+            if (f.length > 0) formats = f;
+          }
+          const det = new window.BarcodeDetector({ formats });
+          for (const p of passes) {
+            const detected = await det.detect(p.canvas);
+            if (detected && detected.length > 0) {
+              foundCode = pickBestDetectedCode(detected);
+              if (foundCode) break;
+            }
+          }
+        } catch (e) {}
+      }
+
+      // Motor 2: Fallback ZXing via instância isolada Html5Qrcode.scanFileV2
+      if (!foundCode) {
+        const scratchEl = document.getElementById('hd-scan-scratch');
+        if (scratchEl) {
+          const tempReader = new Html5Qrcode('hd-scan-scratch', {
+            formatsToSupport: SUPPORTED_FORMATS,
+            verbose: false
+          });
+          for (const p of passes) {
+            if (!p.blob) continue;
+            try {
+              const file = new File([p.blob], 'capture.jpg', { type: 'image/jpeg' });
+              const res = await tempReader.scanFileV2(file, false);
+              if (res && res.decodedText) {
+                foundCode = res.decodedText;
+                break;
+              }
+            } catch (e) {}
+          }
+          try { await tempReader.clear(); } catch (e) {}
+        }
+      }
+
+      if (foundCode) {
+        setFocusFeedbackText('✓ Código capturado em HD!');
+        setTimeout(() => setFocusFeedbackText(''), 2000);
+        await handleDecoded(foundCode);
+      } else {
+        if (soundEnabled) playWarningSound();
+        setFocusFeedbackText('⚠️ Aproxime ou ligue a lanterna / use IDEC');
+        setTimeout(() => setFocusFeedbackText(''), 2500);
+      }
+    } catch (err) {
+      console.warn('[Scanner HD] Falha na captura:', err);
+      setFocusFeedbackText('❌ Erro na captura HD');
+      setTimeout(() => setFocusFeedbackText(''), 2000);
+    } finally {
+      setIsCapturingHd(false);
+    }
+  };
+
   // Atualizar setor de retirada de uma bomba específica dentro da fila
   const handleUpdateItemSector = (id, newSector) => {
     const cleanSector = String(newSector || '').trim();
@@ -1733,6 +1960,44 @@ export default function ScannerModal({
                 id="barcode-reader-box"
                 className="w-full h-full flex items-center justify-center pointer-events-none [&_video]:w-full [&_video]:h-full [&_video]:object-cover"
               ></div>
+              <div id="hd-scan-scratch" className="hidden" aria-hidden="true"></div>
+
+              {/* Mira Óptica Adaptativa (Auto 1D+2D / Quadrado QR & DataMatrix UDI / Laser 1D) */}
+              {scanning && !cameraError && (
+                <div className="absolute inset-0 z-10 pointer-events-none flex items-center justify-center p-4">
+                  {scanProfile === 'qr' ? (
+                    <div className="relative w-40 h-40 sm:w-48 sm:h-48 rounded-2xl border border-cyan-400/35 bg-cyan-500/5 shadow-[0_0_0_9999px_rgba(0,0,0,0.28)] flex flex-col items-center justify-center">
+                      <span className="absolute -top-0.5 -left-0.5 w-5 h-5 border-t-[3px] border-l-[3px] border-cyan-400 rounded-tl-xl" />
+                      <span className="absolute -top-0.5 -right-0.5 w-5 h-5 border-t-[3px] border-r-[3px] border-cyan-400 rounded-tr-xl" />
+                      <span className="absolute -bottom-0.5 -left-0.5 w-5 h-5 border-b-[3px] border-l-[3px] border-cyan-400 rounded-bl-xl" />
+                      <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 border-b-[3px] border-r-[3px] border-cyan-400 rounded-br-xl" />
+                      <div className="w-4/5 h-0.5 bg-gradient-to-r from-transparent via-cyan-400 to-transparent animate-scanner-sweep" />
+                      <span className="absolute -bottom-5 text-[9px] font-mono font-bold text-cyan-300 bg-slate-950/85 px-2 py-0.5 rounded-full border border-cyan-500/40 whitespace-nowrap">
+                        QR · DataMatrix · UDI
+                      </span>
+                    </div>
+                  ) : scanProfile === '1d' ? (
+                    <div className="relative w-4/5 max-w-xs h-20 rounded-xl border border-blue-400/35 bg-blue-500/5 flex items-center justify-center">
+                      <span className="absolute -top-0.5 -left-0.5 w-4 h-4 border-t-[3px] border-l-[3px] border-blue-400 rounded-tl-lg" />
+                      <span className="absolute -top-0.5 -right-0.5 w-4 h-4 border-t-[3px] border-r-[3px] border-blue-400 rounded-tr-lg" />
+                      <span className="absolute -bottom-0.5 -left-0.5 w-4 h-4 border-b-[3px] border-l-[3px] border-blue-400 rounded-bl-lg" />
+                      <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 border-b-[3px] border-r-[3px] border-blue-400 rounded-br-lg" />
+                      <div className="w-11/12 h-0.5 bg-gradient-to-r from-transparent via-rose-500 to-transparent shadow-[0_0_8px_#f43f5e]" />
+                      <span className="absolute -bottom-5 text-[9px] font-mono font-bold text-blue-300 bg-slate-950/85 px-2 py-0.5 rounded-full border border-blue-500/40 whitespace-nowrap">
+                        Code128 · Code39 · REF/SN
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="relative w-[82%] max-w-xs h-28 sm:h-36 rounded-2xl border border-emerald-400/25 flex items-center justify-center">
+                      <span className="absolute -top-0.5 -left-0.5 w-5 h-5 border-t-[3px] border-l-[3px] border-emerald-400 rounded-tl-xl" />
+                      <span className="absolute -top-0.5 -right-0.5 w-5 h-5 border-t-[3px] border-r-[3px] border-emerald-400 rounded-tr-xl" />
+                      <span className="absolute -bottom-0.5 -left-0.5 w-5 h-5 border-b-[3px] border-l-[3px] border-emerald-400 rounded-bl-xl" />
+                      <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 border-b-[3px] border-r-[3px] border-emerald-400 rounded-br-xl" />
+                      <div className="w-10/12 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent animate-scanner-sweep" />
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Toast Pill de Confirmação de Foco */}
               {focusFeedbackText && (
@@ -1754,8 +2019,8 @@ export default function ScannerModal({
                 </div>
               )}
 
-              {/* Barra Superior Discreta: Lentes, Leitura de IDEC e Lanterna */}
-              <div className="absolute top-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-1.5 pointer-events-auto" onClick={e => e.stopPropagation()}>
+              {/* Barra Superior Discreta: Lentes, Perfis QR/1D, Google Scanner e Lanterna */}
+              <div className="absolute top-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-1.5 pointer-events-auto flex-wrap" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {rearCamerasList.length > 1 && (
                     <button
@@ -1766,6 +2031,40 @@ export default function ScannerModal({
                     >
                       <SwitchCamera className="w-3.5 h-3.5 text-blue-400" />
                       <span>{currentLensDisplay}</span>
+                    </button>
+                  )}
+
+                  {/* Seletor rápido de Perfil de Leitura (Auto / QR+UDI / Barras 1D) */}
+                  <div className="flex items-center bg-slate-950/90 border border-slate-700/80 rounded-full p-0.5 text-[10px] font-bold shadow-md backdrop-blur-xs">
+                    {[
+                      { id: 'auto', label: 'Auto' },
+                      { id: 'qr', label: 'QR / UDI' },
+                      { id: '1d', label: 'Barras 1D' }
+                    ].map(p => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setScanProfile(p.id)}
+                        className={`px-2 py-0.5 rounded-full transition ${
+                          scanProfile === p.id
+                            ? 'bg-cyan-500 text-slate-950 font-extrabold shadow-xs'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {isNativeAndroidApp() && (
+                    <button
+                      type="button"
+                      onClick={handleTriggerNativeScanner}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-600/90 hover:bg-emerald-500 text-white border border-emerald-400/50 shadow-md transition active:scale-95 shrink-0"
+                      title="Abrir Google ML Kit Nativo do Android"
+                    >
+                      <QrCode className="w-3 h-3" />
+                      <span>ML Kit</span>
                     </button>
                   )}
                 </div>
@@ -1942,27 +2241,44 @@ export default function ScannerModal({
               )}
             </div>
 
-            {/* BARRA DE AÇÃO EXTERNA: LEITURA DE IDEC 100% FORA DA TELA DE CAPTURA DA CÂMERA */}
-            <div className="w-full bg-slate-950 px-3 py-2 border-t border-slate-800 flex items-center justify-between gap-2 shrink-0 select-none">
-              <div className="flex items-center gap-1.5 text-xs text-slate-300 min-w-0 truncate">
+            {/* BARRA DE AÇÃO EXTERNA: CAPTURA HD MULTI-ÂNGULO + OCR DE IDEC */}
+            <div className="w-full bg-slate-950 px-2.5 py-2 border-t border-slate-800 flex items-center justify-between gap-1.5 shrink-0 select-none flex-wrap">
+              <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-300 min-w-0 truncate">
                 <Tag className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="truncate">Padrão IDEC: <strong className="font-mono text-amber-300">SVHL-0015</strong></span>
+                <span className="truncate">QR · UDI · <strong className="font-mono text-amber-300">SVHL-0015</strong></span>
               </div>
 
-              <button
-                type="button"
-                onClick={handleScanIdecFromCamera}
-                disabled={isReadingIdec}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-md active:scale-95 shrink-0 ${
-                  isReadingIdec
-                    ? 'bg-amber-500 text-slate-950 border border-amber-300 animate-pulse'
-                    : 'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black border border-amber-300/60 shadow-amber-500/30'
-                }`}
-                title="Captura o quadro atual e faz OCR do IDEC (ex: SVHL-0015) da etiqueta física"
-              >
-                <Zap className={`w-3.5 h-3.5 ${isReadingIdec ? 'animate-spin' : 'stroke-[3]'}`} />
-                <span>{isReadingIdec ? (idecReadStatus || 'Digitalizando...') : '⚡ Capturar IDEC (Etiqueta)'}</span>
-              </button>
+              <div className="flex items-center gap-1.5 ml-auto w-full sm:w-auto justify-end">
+                <button
+                  type="button"
+                  onClick={handleCaptureHdFrame}
+                  disabled={isCapturingHd}
+                  className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 shadow-md active:scale-95 shrink-0 ${
+                    isCapturingHd
+                      ? 'bg-cyan-500 text-slate-950 border border-cyan-300 animate-pulse'
+                      : 'bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white border border-cyan-400/40'
+                  }`}
+                  title="Captura foto HD e decodifica QR Code, DataMatrix UDI ou código de barras vertical (90°)"
+                >
+                  <QrCode className={`w-3.5 h-3.5 ${isCapturingHd ? 'animate-spin' : ''}`} />
+                  <span>{isCapturingHd ? 'Lendo HD...' : '📸 Ler QR / Barras HD'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleScanIdecFromCamera}
+                  disabled={isReadingIdec}
+                  className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 shadow-md active:scale-95 shrink-0 ${
+                    isReadingIdec
+                      ? 'bg-amber-500 text-slate-950 border border-amber-300 animate-pulse'
+                      : 'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black border border-amber-300/60 shadow-amber-500/30'
+                  }`}
+                  title="Captura o quadro atual e faz OCR do IDEC (ex: SVHL-0015) da etiqueta física"
+                >
+                  <Zap className={`w-3.5 h-3.5 ${isReadingIdec ? 'animate-spin' : 'stroke-[3]'}`} />
+                  <span>{isReadingIdec ? (idecReadStatus || 'OCR...') : '⚡ Ler IDEC (OCR)'}</span>
+                </button>
+              </div>
             </div>
 
           </div> {/* Fim do PAINEL DA ESQUERDA (CÂMERA) */}

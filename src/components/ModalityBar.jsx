@@ -88,12 +88,12 @@ export default function ModalityBar({
   const currentMod = MODALITIES[activeModality] || MODALITIES.calibracao;
 
   return (
-    <div className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-2.5 sm:p-3.5 shadow-sm space-y-2.5 overflow-hidden">
+    <div className="w-full bg-surface-container border border-outline-variant rounded-2xl sm:rounded-3xl p-2.5 sm:p-3.5 shadow-sm space-y-2.5 overflow-hidden transition-colors duration-200">
       
       {/* Top Header Label */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-1">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-on-surface-variant">
             Frente de Trabalho / Equipe:
           </span>
           <span className={`text-xs font-extrabold px-2 py-0.5 rounded-full inline-flex items-center gap-1.5 ${currentMod.badgeClass}`}>

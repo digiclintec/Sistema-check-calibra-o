@@ -152,13 +152,13 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
     <div className="space-y-2.5 sm:space-y-3 w-full overflow-hidden">
       
       {/* ============================================================
-          DASHBOARD HERO EXECUTIVO COM GRÁFICO EM PIZZA / ROSCA
+          DASHBOARD HERO EXECUTIVO COM GRÁFICO EM PIZZA / ROSCA (STITCH TOKENS)
       ============================================================ */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-3.5 sm:p-5 shadow-sm w-full relative overflow-hidden">
+      <div className="bg-surface-container border border-outline-variant rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm w-full relative overflow-hidden transition-colors duration-200">
         
         {/* Glow de fundo estético */}
-        <div className="absolute -top-12 -right-12 w-48 h-48 bg-blue-500/5 dark:bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-12 -left-12 w-48 h-48 bg-purple-500/5 dark:bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -top-12 -right-12 w-48 h-48 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-12 -left-12 w-48 h-48 bg-secondary/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 relative">
           
@@ -175,12 +175,12 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
                 r={RADIUS}
                 fill="transparent"
                 strokeWidth="10"
-                className="text-slate-100 dark:text-slate-800/80 stroke-current"
+                className="text-surface-container-highest stroke-current"
               />
 
               {total > 0 && (
                 <>
-                  {/* Fatia 1: Validadas / Checadas no Hospital (Azul / Ciano) */}
+                  {/* Fatia 1: Validadas / Checadas no Hospital */}
                   {validInHouse > 0 && (
                     <circle
                       cx="50"
@@ -190,11 +190,11 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
                       strokeWidth="10"
                       strokeDasharray={`${validStroke} ${CIRCUMFERENCE}`}
                       strokeDashoffset={validOffset}
-                      className="text-blue-500 dark:text-blue-400 stroke-current transition-all duration-700 ease-out"
+                      className="text-primary stroke-current transition-all duration-700 ease-out"
                     />
                   )}
 
-                  {/* Fatia 2: Manutenção Externa / Terceirizada (Roxo) */}
+                  {/* Fatia 2: Manutenção Externa / Terceirizada */}
                   {externa > 0 && (
                     <circle
                       cx="50"
@@ -204,11 +204,11 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
                       strokeWidth="10"
                       strokeDasharray={`${externaStroke} ${CIRCUMFERENCE}`}
                       strokeDashoffset={externaOffset}
-                      className="text-purple-500 dark:text-purple-400 stroke-current transition-all duration-700 ease-out"
+                      className="text-secondary stroke-current transition-all duration-700 ease-out"
                     />
                   )}
 
-                  {/* Fatia 3: Pendentes de Bipagem (Âmbar suave / Ardósia) */}
+                  {/* Fatia 3: Pendentes de Bipagem */}
                   {pending > 0 && (
                     <circle
                       cx="50"
@@ -218,7 +218,7 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
                       strokeWidth="10"
                       strokeDasharray={`${pendingStroke} ${CIRCUMFERENCE}`}
                       strokeDashoffset={pendingOffset}
-                      className="text-amber-400/50 dark:text-slate-700 stroke-current transition-all duration-700 ease-out"
+                      className="text-warning/60 stroke-current transition-all duration-700 ease-out"
                     />
                   )}
                 </>
@@ -227,16 +227,16 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
 
             {/* Centro do Gráfico: Percentual & Total */}
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-              <span className="text-xl sm:text-2xl font-black font-mono tracking-tight text-slate-900 dark:text-white leading-none">
+              <span className="font-headline text-xl sm:text-2xl font-black tabular-nums tracking-tight text-on-surface leading-none">
                 {percent}%
               </span>
-              <span className="text-[10px] font-bold text-slate-400 dark:text-slate-400 mt-0.5">
+              <span className="text-[10px] font-bold text-on-surface-variant mt-0.5 tabular-nums">
                 {checked}/{total}
               </span>
               <span className={`text-[8px] font-black uppercase tracking-wider mt-0.5 ${
                 percent === 100 
-                  ? 'text-emerald-600 dark:text-emerald-400' 
-                  : 'text-blue-600 dark:text-blue-400'
+                  ? 'text-emerald-500' 
+                  : 'text-primary'
               }`}>
                 {percent === 100 ? '✓ 100% OK' : 'BIPADOS'}
               </span>
@@ -247,39 +247,39 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
           <div className="flex-1 min-w-0 w-full space-y-3">
             
             {/* Header com Identificador da Frente e Meta */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 border-b border-slate-100 dark:border-slate-800/80 pb-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 border-b border-outline-variant pb-2">
               <div>
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                  <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container">
                     Dashboard Metrológico
                   </span>
-                  <span className="text-xs font-black text-slate-900 dark:text-white">
+                  <span className="font-headline text-xs sm:text-sm font-black text-on-surface">
                     {currentMod.name}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-[11px] text-on-surface-variant mt-0.5">
                   Distribuição e cobertura em tempo real da carga de trabalho hospitalar.
                 </p>
               </div>
 
               <div className="text-left sm:text-right shrink-0">
-                <span className="text-[11px] font-mono text-slate-400 block">
-                  Carga Total: <strong>{total} bombas</strong>
+                <span className="text-[11px] font-mono text-on-surface-variant block tabular-nums">
+                  Carga Total: <strong className="text-on-surface">{total} equipamentos</strong>
                 </span>
-                <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                  {checked} atendidas ({percent}%)
+                <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-success-container text-on-success-container inline-block mt-0.5 tabular-nums">
+                  {checked} atendidos ({percent}%)
                 </span>
               </div>
             </div>
 
             {/* Barra Segmentada Multi-Cores Proporcional */}
             <div className="space-y-1">
-              <div className="w-full bg-slate-100 dark:bg-slate-800 h-3 rounded-full overflow-hidden flex shadow-inner p-0.5 gap-0.5">
+              <div className="w-full bg-surface-container-highest h-3 rounded-full overflow-hidden flex shadow-inner p-0.5 gap-0.5">
                 {/* Segmento Validadas */}
                 {parseFloat(validPercent) > 0 && (
                   <div
                     style={{ width: `${validPercent}%` }}
-                    className="h-full bg-gradient-to-r from-blue-600 to-indigo-500 rounded-full transition-all duration-500"
+                    className="h-full bg-primary rounded-full transition-all duration-500"
                     title={`Validadas no Hospital: ${validInHouse} (${validPercent}%)`}
                   />
                 )}
@@ -287,7 +287,7 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
                 {parseFloat(externaPercent) > 0 && (
                   <div
                     style={{ width: `${externaPercent}%` }}
-                    className="h-full bg-gradient-to-r from-purple-500 to-purple-600 rounded-full transition-all duration-500"
+                    className="h-full bg-secondary rounded-full transition-all duration-500"
                     title={`Manutenção Externa: ${externa} (${externaPercent}%)`}
                   />
                 )}
@@ -295,7 +295,7 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
                 {parseFloat(pendingPercent) > 0 && (
                   <div
                     style={{ width: `${pendingPercent}%` }}
-                    className="h-full bg-slate-200 dark:bg-slate-700/60 rounded-full transition-all duration-500"
+                    className="h-full bg-warning/70 rounded-full transition-all duration-500"
                     title={`Pendentes: ${pending} (${pendingPercent}%)`}
                   />
                 )}
@@ -311,23 +311,23 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
                 onClick={() => onSelectFilter('checados')}
                 className={`p-2 rounded-xl border text-left transition active:scale-95 flex items-center justify-between gap-1.5 ${
                   activeFilter === 'checados'
-                    ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-400 dark:border-blue-700 shadow-xs ring-1 ring-blue-400/40'
-                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-800'
+                    ? 'bg-primary-container border-primary shadow-xs ring-1 ring-primary/40'
+                    : 'bg-surface-container-low border-outline-variant hover:border-primary/50'
                 }`}
-                title="Filtrar por bombas validadas no hospital"
+                title="Filtrar por equipamentos validados no hospital"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0" />
-                    <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300 truncate">
+                    <span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0" />
+                    <span className="text-[10px] font-bold text-on-surface truncate">
                       Validadas
                     </span>
                   </div>
-                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 pl-4">
+                  <div className="text-[11px] font-mono text-on-surface-variant pl-4 tabular-nums">
                     {validPercent}%
                   </div>
                 </div>
-                <span className="text-xs sm:text-sm font-extrabold font-mono text-blue-600 dark:text-blue-400 shrink-0">
+                <span className="text-xs sm:text-sm font-extrabold font-mono text-primary shrink-0 tabular-nums">
                   {validInHouse}
                 </span>
               </button>
@@ -338,23 +338,23 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
                 onClick={() => onSelectFilter('externa')}
                 className={`p-2 rounded-xl border text-left transition active:scale-95 flex items-center justify-between gap-1.5 ${
                   activeFilter === 'externa'
-                    ? 'bg-purple-50 dark:bg-purple-950/60 border-purple-400 dark:border-purple-700 shadow-xs ring-1 ring-purple-400/40'
-                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 hover:border-purple-300 dark:hover:border-purple-800'
+                    ? 'bg-secondary-container border-secondary shadow-xs ring-1 ring-secondary/40'
+                    : 'bg-surface-container-low border-outline-variant hover:border-secondary/50'
                 }`}
-                title="Filtrar por bombas em manutenção externa"
+                title="Filtrar por equipamentos em manutenção externa"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0" />
-                    <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300 truncate">
+                    <span className="w-2.5 h-2.5 rounded-full bg-secondary shrink-0" />
+                    <span className="text-[10px] font-bold text-on-surface truncate">
                       Manut. Ext.
                     </span>
                   </div>
-                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 pl-4">
+                  <div className="text-[11px] font-mono text-on-surface-variant pl-4 tabular-nums">
                     {externaPercent}%
                   </div>
                 </div>
-                <span className="text-xs sm:text-sm font-extrabold font-mono text-purple-600 dark:text-purple-400 shrink-0">
+                <span className="text-xs sm:text-sm font-extrabold font-mono text-secondary shrink-0 tabular-nums">
                   {externa}
                 </span>
               </button>
@@ -365,23 +365,23 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
                 onClick={() => onSelectFilter('pendentes')}
                 className={`p-2 rounded-xl border text-left transition active:scale-95 flex items-center justify-between gap-1.5 col-span-2 sm:col-span-1 ${
                   activeFilter === 'pendentes'
-                    ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-400 dark:border-amber-700 shadow-xs ring-1 ring-amber-400/40'
-                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-800'
+                    ? 'bg-warning-container border-warning shadow-xs ring-1 ring-warning/40'
+                    : 'bg-surface-container-low border-outline-variant hover:border-warning/50'
                 }`}
-                title="Filtrar por bombas ainda pendentes de bipagem"
+                title="Filtrar por equipamentos ainda pendentes de bipagem"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 dark:bg-slate-500 shrink-0" />
-                    <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300 truncate">
+                    <span className="w-2.5 h-2.5 rounded-full bg-warning shrink-0" />
+                    <span className="text-[10px] font-bold text-on-surface truncate">
                       Pendentes
                     </span>
                   </div>
-                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 pl-4">
+                  <div className="text-[11px] font-mono text-on-surface-variant pl-4 tabular-nums">
                     {pendingPercent}%
                   </div>
                 </div>
-                <span className="text-xs sm:text-sm font-extrabold font-mono text-amber-600 dark:text-amber-400 shrink-0">
+                <span className="text-xs sm:text-sm font-extrabold font-mono text-warning shrink-0 tabular-nums">
                   {pending}
                 </span>
               </button>
@@ -395,7 +395,7 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
       </div>
 
       {/* ============================================================
-          CARDS GRID (5 Cards com Filtros Rápidos de Status)
+          CARDS GRID (5 KPI Cards com Filtros Rápidos de Status)
       ============================================================ */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3 w-full">
         {cards.map((card) => {
@@ -408,12 +408,12 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
               onClick={() => onSelectFilter(card.id)}
               className={`p-3 sm:p-4 rounded-2xl text-left border transition-all duration-200 flex flex-col justify-between relative group min-w-0 overflow-hidden ${
                 isSelected
-                  ? `${card.activeRing} bg-white dark:bg-slate-800/90 shadow-lg`
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-sm'
+                  ? 'border-primary ring-2 ring-primary/40 bg-surface-container shadow-lg'
+                  : 'bg-surface-container border-outline-variant hover:border-primary/50 shadow-sm'
               }`}
             >
               <div className="flex items-center justify-between w-full mb-1.5 sm:mb-2">
-                <span className="text-[10px] sm:text-xs font-semibold text-slate-600 dark:text-slate-400 truncate pr-1">
+                <span className="text-[10px] sm:text-xs font-semibold text-on-surface-variant truncate pr-1">
                   {card.label}
                 </span>
                 <div className={`p-1.5 sm:p-2 rounded-xl ${card.bgColor} ${card.textColor} shrink-0`}>
@@ -422,16 +422,16 @@ export default function StatsCards({ stats, activeFilter, onSelectFilter, active
               </div>
 
               <div>
-                <div className="text-xl sm:text-3xl font-extrabold text-slate-900 dark:text-white font-mono tracking-tight">
+                <div className="font-display text-2xl sm:text-3xl font-extrabold text-on-surface font-mono tracking-tight tabular-nums">
                   {card.value}
                 </div>
-                <div className="text-[9px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                <div className="text-[9px] sm:text-[11px] text-on-surface-variant mt-0.5 truncate">
                   {card.subtext}
                 </div>
               </div>
 
               {isSelected && (
-                <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-blue-500 animate-ping"></div>
+                <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-primary animate-ping"></div>
               )}
             </button>
           );

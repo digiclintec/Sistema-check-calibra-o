@@ -611,7 +611,8 @@ let cachedPlansListTime = 0;
  */
 export async function listArkmedsPlans(forceRefresh = false) {
   const now = Date.now();
-  if (!forceRefresh && cachedPlansList && (now - cachedPlansListTime) < 15 * 60 * 1000) {
+  // Cache curto de 20s para que novos planos criados no Arkmeds apareçam sincronizados quase imediatamente
+  if (!forceRefresh && cachedPlansList && (now - cachedPlansListTime) < 20 * 1000) {
     return cachedPlansList;
   }
 
@@ -694,6 +695,7 @@ export async function listArkmedsPlans(forceRefresh = false) {
 
     plans.push({
       id,
+      numericId: Number(id) || 0,
       title: rawTitle,
       unitTag,
       unitName,
@@ -702,15 +704,17 @@ export async function listArkmedsPlans(forceRefresh = false) {
     });
   }
 
-  // Sort by Unit then by Title
+  // Ordena por Unidade e coloca os IDs mais recentes (novos planos criados no Arkmeds) primeiro
   plans.sort((a, b) => {
     if (a.unitTag !== b.unitTag) return a.unitTag.localeCompare(b.unitTag);
+    if (b.numericId !== a.numericId) return b.numericId - a.numericId;
     return a.title.localeCompare(b.title);
   });
 
   cachedPlansList = {
     success: true,
     readOnly: true,
+    syncedAt: new Date().toISOString(),
     count: plans.length,
     plans
   };
@@ -812,10 +816,20 @@ export async function fetchArkmedsPlanEquipments(planId) {
         }
       }
 
-      const cleanCode = tag || serie || `ARK-${planId}-${equipments.length + 1}`;
+      const cleanCode = tag || serie || patrimonio || `ARK-${planId}-${equipments.length + 1}`;
+      const idLinkMatch = block.match(/\/cadastros\/equipamento\/visual\/(\d+)\//i) || block.match(/href=[\"\']visual\/(\d+)\/[\"\']/i);
+      const arkId = idLinkMatch ? idLinkMatch[1] : '';
+
+      const estLower = String(estado || '').toLowerCase();
+      const mappedStatus = estLower.includes('vencid') || estLower.includes('atras')
+        ? 'Vencido'
+        : (estLower.includes('vencer') || estLower.includes('alerta') || estLower.includes('proxim'))
+          ? 'A Vencer'
+          : 'Válido';
 
       equipments.push({
-        id: `ARK-${tag || serie || (equipments.length + 1)}`,
+        id: `ARK-${planId}-${tag || serie || (equipments.length + 1)}`,
+        arkmedsId: arkId,
         arkmedsPlanId: String(planId),
         codigoBarras: cleanCode,
         tag: tag || cleanCode,
@@ -829,8 +843,14 @@ export async function fetchArkmedsPlanEquipments(planId) {
         proprietarioCompleto: proprietario,
         tipoServico: tipoServico || 'Calibração',
         validadeCalibracao: vencimento || 'N/A',
-        statusCalibracao: estado.toLowerCase().includes('dia') ? 'Válido' : (estado || 'Válido'),
+        proximaCalibracao: vencimento || '',
+        dataUltimaCalibracao: ultimaData || '',
+        statusCalibracao: mappedStatus,
         checado: false,
+        check_calibracao: false,
+        check_preventiva: false,
+        check_seguranca: false,
+        check_externa: false,
         dataCheck: null,
         frequencia,
         ultimaData,

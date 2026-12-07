@@ -53,8 +53,7 @@ export default function EquipmentTable({
   sectorColors = {},
   onOpenSectorColors = null,
   onEditEquipment = null,
-  onOpenAddEquipment = null,
-  onNavigateToConsulta = null
+  onOpenAddEquipment = null
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSector, setSelectedSector] = useState('ALL');
@@ -230,14 +229,14 @@ export default function EquipmentTable({
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-sm overflow-hidden w-full max-w-full">
+    <div className="bg-surface-container border border-outline-variant rounded-2xl sm:rounded-3xl shadow-sm overflow-hidden w-full max-w-full transition-colors duration-200">
       
       {/* Search and Quick Scan Bar */}
-      <div className="p-3 sm:p-5 border-b border-slate-200 dark:border-slate-800 space-y-2.5 sm:space-y-3 bg-slate-50/50 dark:bg-slate-900/50 w-full overflow-hidden">
+      <div className="p-3 sm:p-5 border-b border-outline-variant space-y-2.5 sm:space-y-3 bg-surface-container-low w-full overflow-hidden">
         
         {/* Row 1: Direct Gun/Barcode Scan Bar */}
         <form onSubmit={handleQuickSubmit} className="relative flex items-center w-full min-w-0">
-          <div className="absolute left-3 text-blue-600 dark:text-blue-400 flex items-center gap-1.5 pointer-events-none">
+          <div className="absolute left-3 text-primary flex items-center gap-1.5 pointer-events-none">
             <Barcode className="w-4 h-4 sm:w-5 sm:h-5 animate-pulse" />
           </div>
           <input
@@ -245,11 +244,11 @@ export default function EquipmentTable({
             placeholder="Bipe código, patrimônio ou digite o IDEC (ex: SVHL-0015)..."
             value={quickCodeInput}
             onChange={(e) => setQuickCodeInput(e.target.value)}
-            className="w-full min-w-0 bg-white dark:bg-slate-950 border-2 border-blue-500/40 dark:border-blue-500/50 rounded-xl sm:rounded-2xl pl-9 sm:pl-11 pr-18 sm:pr-20 py-2 sm:py-3 text-xs sm:text-sm font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-500/15 shadow-sm"
+            className="w-full min-w-0 bg-surface-container-lowest border-2 border-primary/40 rounded-xl sm:rounded-2xl pl-9 sm:pl-11 pr-18 sm:pr-20 py-2 sm:py-3 text-xs sm:text-sm font-mono text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/15 shadow-sm"
           />
           <button
             type="submit"
-            className="absolute right-1.5 sm:right-2 px-2.5 sm:px-3 py-1 sm:py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg sm:rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm shrink-0"
+            className="absolute right-1.5 sm:right-2 px-2.5 sm:px-3 py-1 sm:py-1.5 bg-primary hover:opacity-90 text-on-primary rounded-lg sm:rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm shrink-0"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>Check</span>
@@ -258,13 +257,13 @@ export default function EquipmentTable({
 
         {/* Row 2: Search Query */}
         <div className="relative w-full min-w-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Buscar por nome, tag/IDEC (ex: SVHL-0015), patrimônio, série..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full min-w-0 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+            className="w-full min-w-0 bg-surface-container-lowest border border-outline-variant rounded-xl pl-9 pr-8 py-2 text-xs text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
           />
           {searchQuery && (
             <button
@@ -346,7 +345,7 @@ export default function EquipmentTable({
         {/* Row 3: Quick Action Tools (Digitalizar Foto OCR & Ações em Massa com Senha) */}
         <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/60 flex flex-wrap items-center justify-between gap-2 w-full">
           
-          {/* Adicionar ao Plano, Consultar Arkmeds & Digitalizar Foto OCR */}
+          {/* Adicionar ao Plano & Digitalizar Foto OCR */}
           <div className="flex items-center gap-2 flex-wrap">
             {onOpenAddEquipment && (
               <button
@@ -361,23 +360,10 @@ export default function EquipmentTable({
               </button>
             )}
 
-            {onNavigateToConsulta && (
-              <button
-                type="button"
-                onClick={onNavigateToConsulta}
-                className="py-1.5 px-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-cyan-500/20 active:scale-95 transition"
-                title="Consultar Aparelho no Arkmeds por IDEC, QR Code ou Número de Série (NS)"
-              >
-                <Search className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span className="hidden sm:inline">Consulta Arkmeds</span>
-                <span className="sm:hidden">Buscar Arkmeds</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={onOpenSerialScan}
-              className="py-1.5 px-3 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95 transition"
+              className="py-1.5 px-3 bg-primary hover:opacity-90 text-on-primary rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95 transition"
             >
               <Camera className="w-3.5 h-3.5" />
               <span>Digitalizar Foto / NS (OCR)</span>

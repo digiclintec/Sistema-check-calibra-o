@@ -133,7 +133,7 @@ export default function SheetServicesConfigModal({
         className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[92vh] overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
-        {/* Header */}
+        {/* Header Simples e Direto */}
         <div className="relative p-5 pb-4 bg-gradient-to-r from-blue-600 via-indigo-600 to-slate-900 text-white shrink-0">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -142,7 +142,7 @@ export default function SheetServicesConfigModal({
               </div>
               <div>
                 <h3 className="font-extrabold text-base sm:text-lg tracking-tight">
-                  {isInitialSetup ? 'Configuração Inicial da Planilha' : 'Opções e Serviços da Planilha'}
+                  {isInitialSetup ? 'Configuração Rápida (2 Passos)' : 'Configurações Fáceis da Planilha'}
                 </h3>
                 <p className="text-xs text-white/80 truncate">
                   {hospitalName} {planTitle ? `• ${planTitle}` : ''}
@@ -162,7 +162,7 @@ export default function SheetServicesConfigModal({
           {isInitialSetup && (
             <div className="mt-3 flex items-center gap-1.5 text-xs font-semibold bg-white/15 backdrop-blur-xs px-2.5 py-1.5 rounded-xl border border-white/20">
               <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
-              <span>Planilha pronta com {totalEquipments} bombas! Defina abaixo como deseja conferir:</span>
+              <span>Tudo pronto com {totalEquipments} aparelhos! Basta escolher abaixo e clicar em Salvar:</span>
             </div>
           )}
         </div>
@@ -170,37 +170,46 @@ export default function SheetServicesConfigModal({
         {/* Content Form */}
         <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-5 space-y-5 text-xs sm:text-sm">
           
+          {/* Atalho Super Fácil */}
+          <div className="p-3.5 rounded-2xl bg-primary-container/50 border border-primary/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div>
+              <div className="font-black text-xs sm:text-sm text-on-surface flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-primary" />
+                <span>Não quer complicação? Use o Padrão Fácil</span>
+              </div>
+              <p className="text-[11px] text-on-surface-variant mt-0.5">
+                Um único bip na câmera já marca Calibração, Preventiva e Segurança juntas.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLockCompletePackage}
+              className="px-3.5 py-2 rounded-xl bg-primary hover:opacity-90 text-on-primary text-xs font-black shadow-md transition shrink-0 flex items-center justify-center gap-1.5"
+            >
+              <Check className="w-3.5 h-3.5 stroke-[3]" />
+              <span>Usar Padrão Fácil</span>
+            </button>
+          </div>
+
           {/* Seção 1: Quais serviços deseja checar nesta planilha */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <label className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-blue-500" />
-                <span>1. Quais serviços checar nesta planilha?</span>
+                <span>Passo 1: O que você vai conferir nos aparelhos?</span>
               </label>
 
-              {/* Botões Rápidos de Preset */}
-              <div className="flex items-center gap-1.5 text-[11px] flex-wrap">
-                <button
-                  type="button"
-                  onClick={handleLockCompletePackage}
-                  className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold shadow-xs transition flex items-center gap-1"
-                  title="Fixar todos os 3 serviços juntos em 1 único bip"
-                >
-                  <Lock className="w-3 h-3 text-amber-300" />
-                  <span>🔒 Fixar Calibração Completa (3 em 1)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSetOnlyCalibracao}
-                  className="px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-600 dark:text-slate-400 font-medium border border-slate-200 dark:border-slate-700 transition"
-                >
-                  Somente Calibração
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleSetOnlyCalibracao}
+                className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-[11px] font-bold border border-slate-200 dark:border-slate-700 transition"
+              >
+                Só Calibração
+              </button>
             </div>
 
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Desabilite parâmetros caso o contrato deste hospital seja somente para calibração, ou mantenha todos ativos.
+              Toque para ligar ou desligar o que faz parte deste plano:
             </p>
 
             {/* Grid dos 3 Serviços */}

@@ -14,7 +14,7 @@ export default function MobileBottomBar({
   stagedBadgeCount = 0
 }) {
   return (
-    <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 w-full max-w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-3 py-2 flex items-center justify-around shadow-2xl safe-area-bottom">
+    <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 w-full max-w-full bg-surface-container-lowest/95 backdrop-blur-md border-t border-outline-variant px-3 py-2 flex items-center justify-around shadow-2xl safe-area-bottom">
       
       {/* Filter Button */}
       <button

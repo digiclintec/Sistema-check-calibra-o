@@ -1,4 +1,4 @@
-import { parseCompositeBarcode } from './gs1Parser.js';
+import { parseCompositeBarcode, isQrCodeUrl } from './gs1Parser.js';
 import { normalizeIdec } from './idecParser.js';
 
 /**
@@ -355,6 +355,10 @@ export function findBestEquipmentMatches(scannedCode, equipments = [], searchTar
   const cleanScan = String(scannedCode).trim();
   if (cleanScan.length < 2) return [];
 
+  const isUrlScan = isQrCodeUrl(cleanScan);
+  const qrTokenMatch = isUrlScan ? cleanScan.match(/\/qr_code\/equipamento\/([A-Za-z0-9_\-]+)/i) : null;
+  const scannedQrToken = qrTokenMatch ? qrTokenMatch[1].trim() : '';
+
   // Extrai todos os tokens e substrings do código lido
   const tokens = extractTokensFromBarcode(cleanScan);
   const candidates = [];
@@ -362,6 +366,49 @@ export function findBestEquipmentMatches(scannedCode, equipments = [], searchTar
   for (let i = 0; i < equipments.length; i++) {
     const item = equipments[i];
     let bestFieldMatch = { score: 0, confidence: 0, matchingDigits: 0, matchedSnippet: '', reason: '', field: '' };
+
+    // Se o código lido é uma URL de QR Code (ex: Arkmeds), só compara estritamente com campos de QR/ID Arkmeds
+    // para evitar falso positivo (ex: token "001005" colidindo com tag "UTIAHL-1005")
+    if (isUrlScan) {
+      const qrFields = [
+        { name: 'URL QR Arkmeds', value: item.arkmedsQrUrl },
+        { name: 'QR Code Arkmeds', value: item.arkmedsQrToken },
+        { name: 'Código de Barras', value: item.codigoBarras }
+      ];
+      for (const tf of qrFields) {
+        if (!tf.value) continue;
+        const fVal = String(tf.value).trim();
+        if (
+          fVal.toLowerCase() === cleanScan.toLowerCase() ||
+          (scannedQrToken && fVal.replace(/^0+/, '') === scannedQrToken.replace(/^0+/, '') && scannedQrToken.length >= 3)
+        ) {
+          bestFieldMatch = {
+            score: 1400,
+            confidence: 100,
+            matchingDigits: scannedQrToken.length,
+            matchedSnippet: fVal,
+            reason: 'QR Code Arkmeds correspondente',
+            field: tf.name,
+            fieldValue: fVal
+          };
+          break;
+        }
+      }
+      if (bestFieldMatch.score >= 400) {
+        candidates.push({
+          equipment: item,
+          score: bestFieldMatch.score,
+          confidence: bestFieldMatch.confidence,
+          matchingDigits: bestFieldMatch.matchingDigits,
+          matchedField: bestFieldMatch.field,
+          matchedValue: bestFieldMatch.fieldValue,
+          matchedSnippet: bestFieldMatch.matchedSnippet,
+          reason: bestFieldMatch.reason,
+          isExact: true
+        });
+      }
+      continue;
+    }
 
     // Define quais campos testar de acordo com o modo escolhido
     const testFields = [];

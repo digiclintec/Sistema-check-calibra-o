@@ -34,7 +34,9 @@ import {
   Trophy,
   CheckCheck,
   RotateCcw,
-  ShieldCheck
+  ShieldCheck,
+  Copy,
+  Eye
 } from 'lucide-react';
 import { parseEquipmentFile } from '../utils/fileEquipmentParser.js';
 
@@ -56,17 +58,41 @@ export default function MonthlyPlanningTab({
   onOpenAddEquipment,
   onEditEquipment,
   onNavigateToConferencia,
+  onNavigateToAuditoria,
   onRefreshData,
-  activeHospitalId
+  activeHospitalId,
+  initialSubTab = 'planos',
+  externalArkmedsPlans = null,
+  onSyncArkmedsPlans = null
 }) {
-  // Sub-abas de visualização: 'planos' (Cards de Planos), 'cronograma' (Previsão Anual) ou 'arkmeds' (Planos Mensais Arkmeds)
-  const [activeSubTab, setActiveSubTab] = useState('planos');
+  // Sub-abas de visualização: 'planos' (Cards de Planos), 'cronograma' (Previsão Anual) ou 'arkmeds' (Planos Ativos Arkmeds)
+  const [activeSubTab, setActiveSubTab] = useState(initialSubTab || 'planos');
 
-  // Planos Mensais do Arkmeds (Sincronização Somente Leitura)
-  const [arkmedsPlans, setArkmedsPlans] = useState([]);
+  useEffect(() => {
+    if (initialSubTab) {
+      setActiveSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
+
+  // Planos Ativos do Arkmeds (Sincronização Automática Somente Leitura)
+  const [arkmedsPlans, setArkmedsPlans] = useState(() => Array.isArray(externalArkmedsPlans) ? externalArkmedsPlans : []);
   const [isLoadingArkmedsPlans, setIsLoadingArkmedsPlans] = useState(false);
   const [arkmedsLoadError, setArkmedsLoadError] = useState('');
+  const [arkmedsLastSynced, setArkmedsLastSynced] = useState(null);
   const [enablingPlanId, setEnablingPlanId] = useState(null);
+
+  // Modal de Pré-visualização dos Aparelhos dentro de um Plano Arkmeds
+  const [previewArkPlan, setPreviewArkPlan] = useState(null);
+  const [previewArkEquipments, setPreviewArkEquipments] = useState([]);
+  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
+  const [previewSearch, setPreviewSearch] = useState('');
+  const [previewError, setPreviewError] = useState('');
+
+  useEffect(() => {
+    if (Array.isArray(externalArkmedsPlans) && externalArkmedsPlans.length > 0) {
+      setArkmedsPlans(externalArkmedsPlans);
+    }
+  }, [externalArkmedsPlans]);
 
   // Detecta a unidade correspondente ao hospital ativo da equipe
   const activeHospitalUnitTag = useMemo(() => {
@@ -102,7 +128,7 @@ export default function MonthlyPlanningTab({
     return counts;
   }, [arkmedsPlans]);
 
-  // Carrega lista de planos mensais do Arkmeds
+  // Carrega lista de planos ativos do Arkmeds (com auto-refresh opcional)
   const loadArkmedsPlans = async (force = false) => {
     setIsLoadingArkmedsPlans(true);
     setArkmedsLoadError('');
@@ -111,6 +137,8 @@ export default function MonthlyPlanningTab({
       const data = await res.json();
       if (data.success && data.plans) {
         setArkmedsPlans(data.plans);
+        setArkmedsLastSynced(data.syncedAt || new Date().toISOString());
+        if (onSyncArkmedsPlans) onSyncArkmedsPlans(data.plans);
       } else {
         setArkmedsLoadError(data.message || 'Erro ao carregar planos do Arkmeds.');
       }
@@ -121,33 +149,62 @@ export default function MonthlyPlanningTab({
     }
   };
 
-  // Carrega ao entrar na aba Arkmeds
+  // Carrega automaticamente ao abrir Planejamento / aba Arkmeds + auto-sync a cada 45s
   useEffect(() => {
-    if (activeSubTab === 'arkmeds' && arkmedsPlans.length === 0) {
-      loadArkmedsPlans();
-    }
-  }, [activeSubTab]);
+    loadArkmedsPlans(false);
+    const interval = setInterval(() => {
+      loadArkmedsPlans(true);
+    }, 45000);
+    return () => clearInterval(interval);
+  }, []);
 
-  // Habilita um plano do Arkmeds no CalibraCheck (Inicia a conferência com os equipamentos reais)
-  const handleEnableArkmedsPlan = async (plan) => {
+  // Visualiza todos os equipamentos dentro de um Plano Ativo do Arkmeds ANTES de duplicar
+  const handlePreviewArkmedsPlan = async (plan) => {
+    if (!plan || !plan.id) return;
+    setPreviewArkPlan(plan);
+    setPreviewArkEquipments([]);
+    setPreviewSearch('');
+    setPreviewError('');
+    setIsLoadingPreview(true);
+    try {
+      const res = await fetch(`/api/arkmeds/plans/${encodeURIComponent(plan.id)}/equipments`);
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setPreviewArkEquipments(data.equipments || []);
+      } else {
+        setPreviewError(data.message || 'Não foi possível carregar os aparelhos deste plano.');
+      }
+    } catch (err) {
+      setPreviewError('Erro ao buscar aparelhos do plano: ' + err.message);
+    } finally {
+      setIsLoadingPreview(false);
+    }
+  };
+
+  // Duplica ou sincroniza um plano ativo do Arkmeds criando uma planilha pronta para bipagem
+  const handleEnableArkmedsPlan = async (plan, mode = 'sync', afterAction = 'conferencia') => {
     if (!plan || !plan.id) return;
     setEnablingPlanId(plan.id);
     try {
-      const res = await fetch('/api/arkmeds/plans/enable', {
+      const endpoint = mode === 'duplicate' ? '/api/arkmeds/plans/duplicate' : '/api/arkmeds/plans/enable';
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           planId: plan.id,
           planTitle: plan.title,
-          hospitalId: activeHospitalId
+          hospitalId: activeHospitalId,
+          mode
         })
       });
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        alert(data.message || 'Falha ao habilitar plano do Arkmeds.');
+        alert(data.message || 'Falha ao importar/duplicar plano do Arkmeds.');
         return;
       }
+
+      setPreviewArkPlan(null);
 
       if (onRefreshData) {
         await onRefreshData();
@@ -157,11 +214,13 @@ export default function MonthlyPlanningTab({
         onSwitchPlan(data.plan.id);
       }
 
-      if (onNavigateToConferencia) {
+      if (afterAction === 'auditoria' && onNavigateToAuditoria) {
+        onNavigateToAuditoria();
+      } else if (onNavigateToConferencia) {
         onNavigateToConferencia();
       }
     } catch (err) {
-      alert('Erro ao habilitar plano: ' + err.message);
+      alert('Erro ao duplicar plano do Arkmeds: ' + err.message);
     } finally {
       setEnablingPlanId(null);
     }
@@ -484,6 +543,18 @@ export default function MonthlyPlanningTab({
 
           {/* Botões de Ação Principais */}
           <div className="shrink-0 flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => {
+                setActiveSubTab('arkmeds');
+                loadArkmedsPlans(true);
+              }}
+              className="py-2.5 sm:py-3 px-4 sm:px-5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-2xl text-xs sm:text-sm font-bold shadow-lg shadow-purple-500/25 transition active:scale-95 flex items-center gap-1.5"
+              title="Escolher um plano ativo do Arkmeds, ver os aparelhos e duplicar para bipagem"
+            >
+              <Copy className="w-4 h-4" />
+              <span>Copiar Plano do Arkmeds</span>
+            </button>
+
             {onOpenAddEquipment && (
               <button
                 onClick={() => onOpenAddEquipment(activePlanId)}
@@ -1125,66 +1196,101 @@ export default function MonthlyPlanningTab({
                         </h4>
 
                         {/* STATUS DO PLANO NO SISTEMA */}
-                        <div className="mt-3 flex items-center gap-2">
+                        <div className="mt-3 flex items-center gap-2 flex-wrap">
                           {isCurrentlyActive ? (
                             <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                              Plano Ativo no Momento ({localPlan.equipments?.length || 0} aparelhos)
+                              Planilha Ativa ({localPlan.equipments?.length || 0} aparelhos)
                             </span>
                           ) : localPlan ? (
                             <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1">
                               <Layers className="w-3.5 h-3.5 text-blue-500" />
-                              Já Habilitado ({localPlan.equipments?.length || 0} aparelhos)
+                              Já Duplicado ({localPlan.equipments?.length || 0} aparelhos)
                             </span>
                           ) : (
-                            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                              <Clock className="w-3.5 h-3.5 text-slate-400" />
-                              Pronto para habilitar e conferir
+                            <span className="text-[11px] font-black text-purple-600 dark:text-purple-300 flex items-center gap-1">
+                              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                              Novo no Arkmeds • Pronto para duplicar
                             </span>
                           )}
                         </div>
                       </div>
 
-                      {/* BOTÕES DE AÇÃO */}
-                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-mono text-slate-400">
-                          ID Arkmeds: #{plan.id}
-                        </span>
+                      {/* BOTÕES DE AÇÃO: VER APARELHOS, DUPLICAR P/ BIPAGEM E VER PLANILHA */}
+                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-mono text-slate-400">
+                            ID Arkmeds: #{plan.id}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handlePreviewArkmedsPlan(plan)}
+                            className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition flex items-center gap-1 active:scale-95"
+                            title="Ver todos os aparelhos dentro deste plano do Arkmeds antes de duplicar"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-cyan-500" />
+                            <span>Ver Aparelhos</span>
+                          </button>
+                        </div>
 
-                        {isCurrentlyActive ? (
-                          <button
-                            onClick={() => onNavigateToConferencia && onNavigateToConferencia()}
-                            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-sm active:scale-95"
-                          >
-                            <span>Ir para Conferência</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        ) : localPlan ? (
-                          <button
-                            onClick={() => {
-                              if (onSwitchPlan) onSwitchPlan(localPlan.id);
-                              if (onNavigateToConferencia) onNavigateToConferencia();
-                            }}
-                            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition flex items-center gap-1.5 shadow-sm active:scale-95"
-                          >
-                            <span>Ativar e Conferir</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => handleEnableArkmedsPlan(plan)}
-                            disabled={isEnabling}
-                            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white transition flex items-center gap-1.5 shadow-md shadow-purple-500/20 active:scale-95"
-                            title="Carrega os aparelhos deste plano e inicia a conferência"
-                          >
-                            {isEnabling ? (
-                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <Zap className="w-3.5 h-3.5 text-amber-300" />
-                            )}
-                            <span>{isEnabling ? 'Carregando...' : 'Habilitar Plano'}</span>
-                          </button>
-                        )}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {localPlan ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onSwitchPlan) onSwitchPlan(localPlan.id);
+                                  if (onNavigateToConferencia) onNavigateToConferencia();
+                                }}
+                                className="flex-1 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
+                              >
+                                <Zap className="w-3.5 h-3.5" />
+                                <span>{isCurrentlyActive ? 'Bipar Agora' : 'Ativar Bipagem'}</span>
+                              </button>
+
+                              {onNavigateToAuditoria && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (onSwitchPlan) onSwitchPlan(localPlan.id);
+                                    onNavigateToAuditoria();
+                                  }}
+                                  className="px-2.5 py-2 rounded-xl text-xs font-bold bg-blue-600/15 hover:bg-blue-600/25 text-blue-600 dark:text-blue-300 border border-blue-500/30 transition flex items-center gap-1 active:scale-95"
+                                  title="Visualizar como Planilha pronta"
+                                >
+                                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                                  <span>Planilha</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => handleEnableArkmedsPlan(plan, 'duplicate', 'conferencia')}
+                                disabled={isEnabling}
+                                className="px-2.5 py-2 rounded-xl text-xs font-bold bg-purple-600/15 hover:bg-purple-600/25 text-purple-600 dark:text-purple-300 border border-purple-500/30 transition flex items-center gap-1 active:scale-95 disabled:opacity-50"
+                                title="Criar uma nova cópia duplicada deste plano para uma nova campanha de bipagem"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>Duplicar Cópia</span>
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleEnableArkmedsPlan(plan, 'duplicate', 'conferencia')}
+                              disabled={isEnabling}
+                              className="w-full px-3.5 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 disabled:opacity-50 text-white transition flex items-center justify-center gap-1.5 shadow-md shadow-purple-500/20 active:scale-95"
+                              title="Duplica este plano do Arkmeds para o sistema criando a planilha pronta para bipagem"
+                            >
+                              {isEnabling ? (
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5 text-amber-300" />
+                              )}
+                              <span>{isEnabling ? 'Duplicando Planilha...' : 'Duplicar Plano p/ Bipagem'}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -1840,6 +1946,161 @@ export default function MonthlyPlanningTab({
               </div>
             </form>
 
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================
+          MODAL PREVIEW DOS APARELHOS DO PLANO ARKMEDS ANTES DE DUPLICAR
+      ============================================================ */}
+      {previewArkPlan && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => setPreviewArkPlan(null)}
+        >
+          <div
+            className="w-full max-w-3xl bg-surface-container border border-outline-variant rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="p-4 sm:p-5 border-b border-outline-variant bg-surface-container-low flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap mb-1">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-primary-container text-on-primary-container">
+                    Plano Ativo no Arkmeds
+                  </span>
+                  <span className="text-[11px] font-mono text-on-surface-variant">
+                    ID #{previewArkPlan.id}
+                  </span>
+                </div>
+                <h3 className="font-headline text-base sm:text-lg font-black text-on-surface truncate">
+                  {previewArkPlan.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewArkPlan(null)}
+                className="p-2 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Busca interna na lista */}
+            <div className="p-3 sm:p-4 border-b border-outline-variant bg-surface-container flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={previewSearch}
+                  onChange={(e) => setPreviewSearch(e.target.value)}
+                  placeholder="Filtrar aparelhos do plano por nome, tag, série ou setor..."
+                  className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-surface-container-low border border-outline-variant text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-primary"
+                />
+              </div>
+              <span className="text-xs font-bold text-on-surface-variant shrink-0 tabular-nums">
+                {previewArkEquipments.length} aparelhos encontrados
+              </span>
+            </div>
+
+            {/* Lista de Aparelhos */}
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2 bg-surface-container-lowest">
+              {isLoadingPreview ? (
+                <div className="py-12 text-center space-y-2">
+                  <RefreshCw className="w-7 h-7 text-primary animate-spin mx-auto" />
+                  <p className="text-xs sm:text-sm font-bold text-on-surface">
+                    Buscando aparelhos programados neste plano do Arkmeds...
+                  </p>
+                </div>
+              ) : previewError ? (
+                <div className="p-4 rounded-2xl bg-error-container text-on-error-container text-xs font-medium flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{previewError}</span>
+                </div>
+              ) : previewArkEquipments.length === 0 ? (
+                <div className="py-10 text-center text-xs text-on-surface-variant">
+                  Nenhum aparelho encontrado dentro deste plano.
+                </div>
+              ) : (
+                previewArkEquipments
+                  .filter((eq) => {
+                    const q = previewSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      (eq.equipamento || '').toLowerCase().includes(q) ||
+                      (eq.tag || '').toLowerCase().includes(q) ||
+                      (eq.serie || '').toLowerCase().includes(q) ||
+                      (eq.setor || '').toLowerCase().includes(q)
+                    );
+                  })
+                  .map((eq, i) => (
+                    <div
+                      key={eq.id || i}
+                      className="p-3 rounded-2xl bg-surface-container border border-outline-variant flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-bold text-on-surface truncate">
+                          {eq.equipamento}
+                        </div>
+                        <div className="flex items-center gap-2 mt-1 text-[11px] text-on-surface-variant font-mono flex-wrap">
+                          <span className="px-1.5 py-0.5 rounded bg-primary-container text-on-primary-container font-bold">
+                            🏷️ {eq.tag || 'Sem Tag'}
+                          </span>
+                          {eq.serie && <span>NS: <strong className="text-on-surface">{eq.serie}</strong></span>}
+                          <span>•</span>
+                          <span className="font-sans font-semibold text-on-surface">{eq.setor}</span>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-mono px-2 py-1 rounded-lg bg-surface-container-high text-on-surface-variant shrink-0">
+                        {eq.validadeCalibracao || 'Ativo'}
+                      </span>
+                    </div>
+                  ))
+              )}
+            </div>
+
+            {/* Footer com botões diretos */}
+            <div className="p-4 border-t border-outline-variant bg-surface-container flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setPreviewArkPlan(null)}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-surface-container-high text-on-surface hover:opacity-80 transition"
+              >
+                Fechar
+              </button>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                {onNavigateToAuditoria && (
+                  <button
+                    type="button"
+                    disabled={isLoadingPreview || previewArkEquipments.length === 0 || enablingPlanId === previewArkPlan.id}
+                    onClick={() => handleEnableArkmedsPlan(previewArkPlan, 'duplicate', 'auditoria')}
+                    className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold bg-surface-container-high border border-primary/40 text-on-surface hover:bg-primary-container transition flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <FileSpreadsheet className="w-4 h-4 text-primary" />
+                    <span>Duplicar e Ver Planilha</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={isLoadingPreview || previewArkEquipments.length === 0 || enablingPlanId === previewArkPlan.id}
+                  onClick={() => handleEnableArkmedsPlan(previewArkPlan, 'duplicate', 'conferencia')}
+                  className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl text-xs sm:text-sm font-black bg-primary hover:opacity-90 text-on-primary shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {enablingPlanId === previewArkPlan.id ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Copy className="w-4 h-4" />
+                  )}
+                  <span>
+                    {enablingPlanId === previewArkPlan.id
+                      ? 'Duplicando Plano...'
+                      : `Duplicar Plano (${previewArkEquipments.length}) p/ Bipagem`}
+                  </span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

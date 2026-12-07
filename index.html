@@ -21,9 +21,29 @@
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Mulish:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet">
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('calibracheck_theme_v1') || 'dark-navy';
+          var valid = { 'dark-navy': true, 'light-lab': true, 'clinical-green': true };
+          if (!valid[t]) t = 'dark-navy';
+          var root = document.documentElement;
+          root.setAttribute('data-theme', t);
+          if (t === 'light-lab') {
+            root.classList.remove('dark');
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#F8FAFC');
+          } else {
+            root.classList.add('dark');
+            var m2 = document.querySelector('meta[name="theme-color"]');
+            if (m2) m2.setAttribute('content', t === 'clinical-green' ? '#071312' : '#0B0F1A');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased min-h-screen selection:bg-blue-500 selection:text-white pb-20 sm:pb-0">
+  <body class="bg-surface text-on-surface font-body antialiased min-h-screen selection:bg-primary selection:text-on-primary pb-20 sm:pb-0">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
     <script>

@@ -25,17 +25,20 @@ export const scanWithNativeGoogleScanner = async () => {
       await BarcodeScanner.installGoogleBarcodeScannerModule();
     }
 
-    // 2. Executa a leitura oficial do Google
+    // 2. Executa a leitura oficial do Google (todos os formatos 1D e 2D hospitalares)
     const result = await BarcodeScanner.scan({
       formats: [
+        BarcodeFormat.QrCode,
+        BarcodeFormat.DataMatrix,
+        BarcodeFormat.Aztec,
+        BarcodeFormat.Pdf417,
         BarcodeFormat.Code128,
         BarcodeFormat.Code39,
         BarcodeFormat.Code93,
+        BarcodeFormat.Codabar,
         BarcodeFormat.Ean13,
         BarcodeFormat.Ean8,
         BarcodeFormat.Itf,
-        BarcodeFormat.QrCode,
-        BarcodeFormat.DataMatrix,
         BarcodeFormat.UpcA,
         BarcodeFormat.UpcE
       ]

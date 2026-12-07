@@ -240,21 +240,21 @@ export default function ConsultaAparelhoTab({
       {/* ============================================================
           CARD DE BUSCA ARKMEDS (CLEAN, MODERNO E DIRETO AO PONTO)
       ============================================================ */}
-      <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-white shadow-xl relative overflow-hidden border border-slate-700/60 dark:border-slate-800">
-        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="bg-surface-container rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-on-surface shadow-xl relative overflow-hidden border border-outline-variant transition-colors duration-200">
+        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
         
         {/* Cabeçalho limpo */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 relative z-10 mb-4">
           <div>
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
-              <Search className="w-5 h-5 text-cyan-400" />
+            <h1 className="font-headline text-lg sm:text-xl font-bold tracking-tight text-on-surface flex items-center gap-2">
+              <Search className="w-5 h-5 text-primary" />
               <span>Consulta de Equipamentos</span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container border border-primary/30">
                 Arkmeds
               </span>
             </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Busca direta por <strong className="text-slate-200">IDEC</strong>, <strong className="text-slate-200">QR Code</strong> ou <strong className="text-slate-200">Número de Série (NS)</strong>.
+            <p className="text-xs text-on-surface-variant mt-0.5">
+              Busca direta por <strong className="text-on-surface">IDEC</strong>, <strong className="text-on-surface">QR Code</strong> ou <strong className="text-on-surface">Número de Série (NS)</strong>.
             </p>
           </div>
 
@@ -262,10 +262,10 @@ export default function ConsultaAparelhoTab({
             <button
               type="button"
               onClick={onOpenScanner}
-              className="self-start sm:self-auto px-3.5 py-2 rounded-xl font-bold text-xs bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition shadow-md flex items-center gap-1.5 active:scale-95 shrink-0"
+              className="self-start sm:self-auto px-3.5 py-2 rounded-xl font-bold text-xs bg-primary hover:opacity-90 text-on-primary transition shadow-md flex items-center gap-1.5 active:scale-95 shrink-0"
               title="Ler QR Code ou código com a câmera"
             >
-              <Scan className="w-4 h-4 text-slate-950" />
+              <Scan className="w-4 h-4" />
               <span>Escanear Câmera</span>
             </button>
           )}
@@ -281,14 +281,14 @@ export default function ConsultaAparelhoTab({
             className="flex flex-col sm:flex-row gap-2"
           >
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Digite o IDEC, QR Code ou Número de Série (NS)..."
-                className="w-full pl-10 pr-20 py-2.5 sm:py-3 rounded-xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-300 dark:border-slate-700 focus:border-cyan-400 focus:outline-none text-xs sm:text-sm font-medium shadow-inner"
+                className="w-full pl-10 pr-20 py-2.5 sm:py-3 rounded-xl bg-surface-container-low text-on-surface placeholder-on-surface-variant border border-outline-variant focus:border-primary focus:outline-none text-xs sm:text-sm font-medium shadow-inner"
               />
               {searchTerm && (
                 <button
@@ -297,7 +297,7 @@ export default function ConsultaAparelhoTab({
                     setSearchTerm('');
                     setSearchError('');
                   }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-2 py-1"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-on-surface-variant hover:text-on-surface px-2 py-1"
                 >
                   Limpar
                 </button>
@@ -307,7 +307,7 @@ export default function ConsultaAparelhoTab({
             <button
               type="submit"
               disabled={isSearchingArkmeds || !searchTerm.trim()}
-              className="px-5 py-2.5 sm:py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:opacity-50 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-md active:scale-95 shrink-0"
+              className="px-5 py-2.5 sm:py-3 rounded-xl bg-primary hover:opacity-90 disabled:opacity-50 text-on-primary font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-md active:scale-95 shrink-0"
             >
               {isSearchingArkmeds ? (
                 <>
@@ -324,15 +324,15 @@ export default function ConsultaAparelhoTab({
           </form>
 
           {/* Formatos de busca aceitos */}
-          <div className="flex items-center gap-2 mt-2.5 text-[11px] text-slate-400 flex-wrap">
-            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Buscar por:</span>
-            <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/10 text-slate-300 text-[11px] font-mono">
+          <div className="flex items-center gap-2 mt-2.5 text-[11px] text-on-surface-variant flex-wrap">
+            <span className="text-[10px] uppercase font-bold tracking-wider">Buscar por:</span>
+            <span className="px-2 py-0.5 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface text-[11px] font-mono">
               🏷️ IDEC
             </span>
-            <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/10 text-slate-300 text-[11px] font-mono">
+            <span className="px-2 py-0.5 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface text-[11px] font-mono">
               📱 QR Code
             </span>
-            <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/10 text-slate-300 text-[11px] font-mono">
+            <span className="px-2 py-0.5 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface text-[11px] font-mono">
               🔢 Número de Série (NS)
             </span>
           </div>

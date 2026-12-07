@@ -81,6 +81,7 @@ import {
 } from './utils/audio';
 import { findBestEquipmentMatches } from './utils/fuzzyMatch';
 import { MODALITIES, normalizeEquipmentModalities, isEquipmentChecked, isEquipmentFullyChecked, getCheckMeta } from './utils/modalities';
+import { getSavedTheme, applyTheme } from './utils/themes';
 
 export default function App() {
   // LocalStorage keys
@@ -90,6 +91,13 @@ export default function App() {
   const USER_KEY = 'calibracheck_user_v1';
   const HOSP_KEY = 'calibracheck_active_hosp_v1';
   const MODALITY_KEY = 'calibracheck_work_modality_v1';
+
+  // Tema Visual Ativo (3 Temas: Escuro Naval | Laboratório Claro | Verde Clínico)
+  const [activeTheme, setActiveTheme] = useState(() => getSavedTheme());
+
+  useEffect(() => {
+    applyTheme(activeTheme);
+  }, [activeTheme]);
 
   // Modalidade de Serviço / Equipe Ativa (Calibração, Preventiva, Segurança Elétrica, Visão Geral)
   const [activeModality, setActiveModality] = useState(() => {
@@ -256,6 +264,30 @@ export default function App() {
   const [isSerialScanOpen, setIsSerialScanOpen] = useState(false);
   const [isArkmedsSyncOpen, setIsArkmedsSyncOpen] = useState(false);
   const [arkmedsAutoPrompt, setArkmedsAutoPrompt] = useState(null);
+  const [arkmedsPlans, setArkmedsPlans] = useState([]);
+  const [planningInitialSubTab, setPlanningInitialSubTab] = useState('planos');
+
+  // Sincronização automática contínua dos planos ativos do Arkmeds em segundo plano
+  useEffect(() => {
+    if (!currentUser) return;
+    let isCancelled = false;
+    const syncArkPlans = async () => {
+      try {
+        const res = await fetch('/api/arkmeds/plans');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!isCancelled && data.success && Array.isArray(data.plans)) {
+          setArkmedsPlans(data.plans);
+        }
+      } catch (e) {}
+    };
+    syncArkPlans();
+    const timer = setInterval(syncArkPlans, 60000);
+    return () => {
+      isCancelled = true;
+      clearInterval(timer);
+    };
+  }, [currentUser, activeHospitalId]);
   const [massActionModal, setMassActionModal] = useState({ isOpen: false, action: 'check_all' });
   const [manualCheckModal, setManualCheckModal] = useState({ isOpen: false, equipment: null, modality: 'calibracao', nextState: true });
   const PIN_AUTH_KEY = 'calibracheck_pin_auth_until';
@@ -2228,7 +2260,7 @@ export default function App() {
 
   return (
     <div 
-      className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col selection:bg-blue-500 selection:text-white"
+      className="min-h-screen w-full max-w-full overflow-x-hidden bg-surface text-on-surface font-body flex flex-col selection:bg-primary selection:text-on-primary transition-colors duration-200"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -2330,6 +2362,8 @@ export default function App() {
         stagedBadgeCount={scannerStagedCount}
         cartBadgeCount={cartSeriesCount}
         onOpenArkmedsSync={() => setIsArkmedsSyncOpen(true)}
+        activeTheme={activeTheme}
+        onChangeTheme={setActiveTheme}
       />
 
       {/* Main Content Area */}
@@ -2425,13 +2459,24 @@ export default function App() {
             hospitalName={activeHospital?.name}
             activeHospitalId={activeHospital?.id}
             onRefreshData={syncWithServer}
-            onNavigateToConferencia={() => setActiveMainTab('conferencia')}
+            onNavigateToConferencia={() => {
+              setPlanningInitialSubTab('planos');
+              setActiveMainTab('conferencia');
+            }}
+            onNavigateToAuditoria={() => {
+              setPlanningInitialSubTab('planos');
+              setActiveMainTab('auditoria');
+            }}
             onNavigateToScanner={() => {
+              setPlanningInitialSubTab('planos');
               setActiveMainTab('conferencia');
               setIsScannerOpen(true);
             }}
             onOpenAddEquipment={(targetPlanId, code, mode) => setAddEquipmentModal({ isOpen: true, planId: targetPlanId || activePlanId, initialCode: code || '', initialMode: mode || 'manual' })}
             onEditEquipment={(eq) => setEditEquipmentModal({ isOpen: true, equipment: eq })}
+            initialSubTab={planningInitialSubTab}
+            externalArkmedsPlans={arkmedsPlans}
+            onSyncArkmedsPlans={setArkmedsPlans}
           />
         ) : activeMainTab === 'devolucao' ? (
           <CarrinhoDevolucaoTab
@@ -2457,6 +2502,8 @@ export default function App() {
             setSoundEnabled={setSoundEnabled}
             onNavigateToConferencia={() => setActiveMainTab('conferencia')}
             onLogout={handleLogout}
+            activeTheme={activeTheme}
+            onChangeTheme={setActiveTheme}
           />
         ) : equipments.length === 0 ? (
           /* Empty / Welcome State */
@@ -2466,6 +2513,11 @@ export default function App() {
             onLoadSample={handleLoadSample}
             onDropFile={processFile}
             onOpenAddEquipment={(targetPlanId, code, mode, sector) => setAddEquipmentModal({ isOpen: true, planId: activePlanId, initialCode: code || '', initialMode: mode || 'manual', initialSetor: sector || '' })}
+            onOpenArkmedsPlans={() => {
+              setPlanningInitialSubTab('arkmeds');
+              setActiveMainTab('planejamento');
+            }}
+            arkmedsPlanCount={arkmedsPlans.length}
             hospitalName={activeHospital?.name}
             planTitle={monthlyPlans.find(p => p.id === activePlanId)?.title || activeSheetName || 'Plano Atual'}
             sectorColors={sectorColors}
@@ -2604,7 +2656,6 @@ export default function App() {
               onOpenSectorColors={() => setIsSectorColorModalOpen(true)}
               onEditEquipment={(eq) => setEditEquipmentModal({ isOpen: true, equipment: eq })}
               onOpenAddEquipment={(targetPlanId, code, mode) => setAddEquipmentModal({ isOpen: true, planId: activePlanId, initialCode: code || '', initialMode: mode || 'manual' })}
-              onNavigateToConsulta={() => setActiveMainTab('consulta')}
             />
 
           </div>

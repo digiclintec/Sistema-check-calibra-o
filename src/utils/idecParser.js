@@ -10,6 +10,8 @@
  * 5. Captura direta do fluxo de vídeo e OCR de etiquetas físicas (quando o aparelho não possui código de barras)
  */
 
+import { parseCompositeBarcode, stripAimIdentifier, isQrCodeUrl } from './gs1Parser.js';
+
 // Padrões RegEx de IDEC e Tags Hospitalares
 const IDEC_HOSPITAL_REGEX = /\b([A-Z]{2,6}(?:HL|HA|HM|HG|HLB|HI|H1|Hl|H4)[-_ ]?[0-9OIl]{2,6})\b/gi;
 const IDEC_GENERIC_TAG_REGEX = /\b([A-Z]{2,6}[-_][0-9OIl]{2,6})\b/gi;
@@ -176,7 +178,7 @@ export function extractIdecCandidates(ocrText) {
  */
 export function standardizeBarcodeReading(rawCode, equipments = []) {
   if (!rawCode) return '';
-  const text = String(rawCode).trim();
+  const text = stripAimIdentifier(String(rawCode).trim());
 
   // Se já for um IDEC no formato canônico
   if (/^[A-Z]{2,6}(?:HL|HA|HM|HG|HLB)[-_]\d{2,6}$/i.test(text)) {
@@ -184,28 +186,28 @@ export function standardizeBarcodeReading(rawCode, equipments = []) {
   }
 
   // Se for uma URL de QR Code do Arkmeds (ex: https://hifaclinica.arkmeds.com/qr_code/equipamento/001005)
-  if (text.includes('/qr_code/') || text.includes('arkmeds.com')) {
+  if (isQrCodeUrl(text) || text.includes('arkmeds.com')) {
     return text;
   }
 
-  // 1. Limpeza de prefixos de leitores ou etiquetas
-  let clean = text.replace(/^(?:SN|S\/N|NS|N\/S|SER|SERIE|SÉRIE|SERIAL|TAG|IDEC|REF|PAT|PATRIMONIO|PATRIMÔNIO|TOMB|TOMBAMENTO)[:\s\-_]+/i, '').trim();
-
-  // 2. Análise de código GS1 composto (01)GTIN(21)SERIAL
-  const gs1Ai21 = text.match(/\(21\)([^()]+)/);
-  if (gs1Ai21 && gs1Ai21[1]) {
-    return gs1Ai21[1].trim();
+  // 1. Análise completa de código composto (GS1 DataMatrix UDI, GS1-128, Fresenius REF/SN com barra)
+  const parsed = parseCompositeBarcode(text);
+  if (parsed.isGS1 && parsed.serialNumber) {
+    return parsed.serialNumber;
   }
 
-  // 3. Tratamento para Códigos compostos (Modelo + Separador + Número de Série ou Patrimônio)
-  // Ex: "ST550T2-2104010003" ou "LF2001*2104010003" ou "PAT-012345" ou "BI-12345/01"
+  // 2. Limpeza de prefixos de leitores ou etiquetas
+  let clean = text.replace(/^(?:REF\s*\/\s*SN|SN|S\/N|NS|N\/S|SER|SERIE|SÉRIE|SERIAL|TAG|IDEC|REF|KC|PAT|PATRIMONIO|PATRIMÔNIO|TOMB|TOMBAMENTO)[:\s\-_]+/i, '').trim();
+
+  // 3. Tratamento para Códigos compostos (Modelo/REF + Separador + Número de Série ou Patrimônio)
+  // Ex: "018140/23616468" (Injectomat MC Agilia), "ST550T2-2104010003", "LF2001*2104010003"
   if (clean.includes('-') || clean.includes('*') || clean.includes('/') || clean.includes('_')) {
     const parts = clean.split(/[-*\/_]/).map(p => p.trim()).filter(Boolean);
-    
-    // Se alguma parte bater com uma série, tag ou patrimônio cadastrado no plano atual
+
+    // Se alguma parte bater exatamente com uma série, tag ou patrimônio cadastrado no plano atual
     if (equipments && equipments.length > 0) {
       for (const p of parts) {
-        const found = equipments.find(e => 
+        const found = equipments.find(e =>
           (e.serie && e.serie.toUpperCase() === p.toUpperCase()) ||
           (e.tag && e.tag.toUpperCase() === p.toUpperCase()) ||
           (e.patrimonio && e.patrimonio.toUpperCase() === p.toUpperCase()) ||
@@ -215,11 +217,27 @@ export function standardizeBarcodeReading(rawCode, equipments = []) {
       }
     }
 
-    // Geralmente a parte puramente numérica mais longa é o número de série da bomba
+    // Para padrões REF/SN com barra (ex: 018140/23616468), prioriza o segmento de série (mais longo / >= 7 chars)
+    if (clean.includes('/') && parts.length === 2) {
+      const [first, second] = parts;
+      if (second.length >= 6 && second.length >= first.length) {
+        return second;
+      }
+    }
+
+    // Geralmente a parte puramente numérica única mais longa é o número de série da bomba
     const numericParts = parts.filter(p => /^\d{4,}$/.test(p));
     if (numericParts.length === 1) {
       return numericParts[0];
     }
+    if (numericParts.length > 1) {
+      // Escolhe o maior bloco numérico (ex: 23616468 vs 018140)
+      return [...numericParts].sort((a, b) => b.length - a.length)[0];
+    }
+  }
+
+  if (parsed.serialNumber) {
+    return parsed.serialNumber;
   }
 
   return clean;

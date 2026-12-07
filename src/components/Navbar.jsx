@@ -28,8 +28,11 @@ import {
   UserPlus,
   Database,
   Search,
-  Lock
+  Lock,
+  Palette,
+  Check
 } from 'lucide-react';
+import { THEME_LIST, THEMES } from '../utils/themes';
 
 export default function Navbar({ 
   onOpenFilePicker, 
@@ -66,11 +69,15 @@ export default function Navbar({
   stagedBadgeCount = 0,
   cartBadgeCount = 0,
   onOpenArkmedsSync = null,
-  onCloseActivePlan = null
+  onCloseActivePlan = null,
+  activeTheme = 'dark-navy',
+  onChangeTheme = null
 }) {
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showThemeMenu, setShowThemeMenu] = useState(false);
   const [openMenuFolder, setOpenMenuFolder] = useState('gerenciamento');
   const moreMenuRef = useRef(null);
+  const themeMenuRef = useRef(null);
   const mobileNavRef = useRef(null);
 
   const isMaster = currentUser?.role === 'master' || currentUser?.email?.toLowerCase() === 'digiclintec@gmail.com';
@@ -86,14 +93,17 @@ export default function Navbar({
     }
   }, [activeMainTab]);
 
-  // Fecha menu ao clicar fora
+  // Fecha menus ao clicar fora
   useEffect(() => {
     function handleClickOutside(event) {
       if (moreMenuRef.current && !moreMenuRef.current.contains(event.target)) {
         setShowMoreMenu(false);
       }
+      if (themeMenuRef.current && !themeMenuRef.current.contains(event.target)) {
+        setShowThemeMenu(false);
+      }
     }
-    if (showMoreMenu) {
+    if (showMoreMenu || showThemeMenu) {
       document.addEventListener('mousedown', handleClickOutside);
       document.addEventListener('touchstart', handleClickOutside, { passive: true });
       return () => {
@@ -101,10 +111,12 @@ export default function Navbar({
         document.removeEventListener('touchstart', handleClickOutside);
       };
     }
-  }, [showMoreMenu]);
+  }, [showMoreMenu, showThemeMenu]);
+
+  const currentThemeObj = THEMES[activeTheme] || THEMES['dark-navy'];
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#0c1322]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 w-full select-none shadow-xs">
+    <header className="sticky top-0 z-40 bg-surface-container-lowest/95 backdrop-blur-md border-b border-outline-variant w-full select-none shadow-xs transition-colors duration-200">
       
       {/* ============================================================
           LINHA PRINCIPAL (Row 1): Logo, Hospital & Ações Primárias
@@ -118,27 +130,27 @@ export default function Navbar({
             
             {/* Logo da Marca */}
             <div className="flex items-center gap-2 shrink-0">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-blue-500 flex items-center justify-center text-white shadow-md shadow-blue-500/25 shrink-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-primary text-on-primary flex items-center justify-center shadow-md shrink-0">
                 <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
               </div>
               <div className="shrink-0 hidden xs:block">
                 <div className="flex items-center gap-1.5">
-                  <h1 className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight leading-none">
-                    Calibra<span className="text-blue-600 dark:text-blue-400">Check</span>
+                  <h1 className="font-headline text-sm sm:text-base font-black text-on-surface tracking-tight leading-none">
+                    Calibra<span className="text-primary">Check</span>
                   </h1>
                 </div>
-                <p className="text-[10px] text-slate-400 dark:text-slate-500 font-semibold tracking-wide">
+                <p className="text-[10px] text-on-surface-variant font-semibold tracking-wide">
                   Digiclintec
                 </p>
               </div>
             </div>
 
             {/* Separador vertical sutil */}
-            <div className="h-5 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block shrink-0" />
+            <div className="h-5 w-px bg-outline-variant hidden sm:block shrink-0" />
 
             {/* Seletor de Hospital Elegante com largura elástica protegida */}
-            <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200/70 dark:hover:bg-slate-700/60 px-2 sm:px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700/80 transition shadow-xs min-w-[130px] sm:min-w-[180px] max-w-[260px] flex-1 sm:flex-initial shrink">
-              <Building2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+            <div className="flex items-center gap-1.5 bg-surface-container-low hover:bg-surface-container-high px-2 sm:px-2.5 py-1.5 rounded-xl border border-outline-variant transition shadow-xs min-w-[130px] sm:min-w-[180px] max-w-[260px] flex-1 sm:flex-initial shrink">
+              <Building2 className="w-3.5 h-3.5 text-primary shrink-0" />
               <select
                 value={activeHospitalId || ''}
                 onChange={(e) => {
@@ -151,7 +163,7 @@ export default function Navbar({
                     onSwitchHospital(val);
                   }
                 }}
-                className="bg-transparent text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer truncate w-full"
+                className="bg-transparent text-[11px] sm:text-xs font-bold text-on-surface focus:outline-none cursor-pointer truncate w-full"
                 title={`Hospital ativo: ${activeHospital?.name || 'Selecione'}`}
               >
                 {hospitals.map(h => (
@@ -326,29 +338,79 @@ export default function Navbar({
             </nav>
           )}
 
-          {/* LADO DIREITO: Ações Rápidas, Menu e Perfil */}
+          {/* LADO DIREITO: Seletor de 3 Temas, Câmera, Som & Menu */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
             
-            {/* Botão Frontal: Buscar Aparelho (Desktop/Tablet) */}
-            <button
-              type="button"
-              onClick={() => onChangeMainTab && onChangeMainTab('consulta')}
-              className={`hidden md:flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition active:scale-95 shrink-0 ${
-                activeMainTab === 'consulta'
-                  ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30 ring-1 ring-cyan-400'
-                  : 'bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/40 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800/80'
-              }`}
-              title="Buscar e Consultar Aparelho por IDEC, Tag, Série ou Patrimônio"
-            >
-              <Search className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
-              <span>Buscar Aparelho</span>
-            </button>
+            {/* Seletor de 3 Temas Stitch (Escuro Naval | Laboratório Claro | Verde Clínico) */}
+            {onChangeTheme && (
+              <div className="relative" ref={themeMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowThemeMenu(!showThemeMenu)}
+                  className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold bg-surface-container-low hover:bg-surface-container-high text-on-surface border border-outline-variant transition active:scale-95 shrink-0"
+                  title={`Tema ativo: ${currentThemeObj.name}. Clique para trocar entre os 3 temas`}
+                >
+                  <span
+                    className="w-3 h-3 rounded-full border border-white/40 shadow-xs shrink-0"
+                    style={{ backgroundColor: currentThemeObj.preview.primary }}
+                  />
+                  <Palette className="w-3.5 h-3.5 text-primary shrink-0 hidden sm:inline" />
+                  <span className="hidden md:inline">{currentThemeObj.shortName}</span>
+                </button>
+
+                {showThemeMenu && (
+                  <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-surface-container shadow-2xl border border-outline-variant p-2 z-50 text-on-surface animate-in fade-in zoom-in-95 duration-100 space-y-1">
+                    <div className="px-2.5 py-1.5 border-b border-outline-variant flex items-center justify-between">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-on-surface-variant">
+                        Temas do Sistema (3)
+                      </span>
+                      <Palette className="w-3.5 h-3.5 text-primary" />
+                    </div>
+                    {THEME_LIST.map((t) => {
+                      const isActive = activeTheme === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            onChangeTheme(t.id);
+                            setShowThemeMenu(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-left transition ${
+                            isActive
+                              ? 'bg-primary-container text-on-primary-container border border-primary/40 font-bold'
+                              : 'hover:bg-surface-container-high text-on-surface'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div
+                              className="w-7 h-7 rounded-lg border border-outline-variant flex items-center justify-center shrink-0 shadow-xs"
+                              style={{ backgroundColor: t.preview.bg }}
+                            >
+                              <span
+                                className="w-3 h-3 rounded-full"
+                                style={{ backgroundColor: t.preview.primary }}
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold truncate">{t.name}</div>
+                              <div className="text-[10px] text-on-surface-variant truncate">{t.description}</div>
+                            </div>
+                          </div>
+                          {isActive && <Check className="w-4 h-4 text-primary shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Botão Primário: Bipar na Câmera (Sempre visível em todos os tamanhos!) */}
             <button
               onClick={onOpenScanner}
-              className="relative flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-md shadow-blue-500/25 transition active:scale-95 shrink-0"
-              title="Abrir câmera para ler código de barras"
+              className="relative flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold bg-primary hover:opacity-90 text-on-primary shadow-md transition active:scale-95 shrink-0"
+              title="Abrir câmera para ler QR Code ou código de barras"
             >
               <Camera className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Ler Código</span>
@@ -684,10 +746,10 @@ export default function Navbar({
           Segmented Bar de Alta Performance para Tablets e Celulares
       ============================================================ */}
       {onChangeMainTab && (
-        <div className="xl:hidden w-full bg-slate-50/95 dark:bg-[#090f1d]/95 border-t border-slate-200 dark:border-slate-800 px-2 sm:px-4 py-1.5">
+        <div className="xl:hidden w-full bg-surface-container-lowest/95 border-t border-outline-variant px-2 sm:px-4 py-1.5">
           <nav 
             ref={mobileNavRef}
-            className="w-full max-w-4xl mx-auto flex items-center gap-1.5 bg-white/95 dark:bg-slate-800/90 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700/80 shadow-xs overflow-x-auto no-scrollbar scroll-smooth touch-pan-x"
+            className="w-full max-w-4xl mx-auto flex items-center gap-1.5 bg-surface-container-low p-1.5 rounded-2xl border border-outline-variant shadow-xs overflow-x-auto no-scrollbar scroll-smooth touch-pan-x"
           >
             <button
               type="button"

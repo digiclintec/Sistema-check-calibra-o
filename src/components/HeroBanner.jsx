@@ -8,7 +8,8 @@ import {
   Sparkles,
   ClipboardPaste,
   CalendarDays,
-  Tag
+  Tag,
+  Database
 } from 'lucide-react';
 import { getSectorColor } from '../utils/sectorColors';
 
@@ -31,6 +32,8 @@ export default function HeroBanner({
   onLoadSample,
   onDropFile,
   onOpenAddEquipment,
+  onOpenArkmedsPlans = null,
+  arkmedsPlanCount = 0,
   hospitalName = '',
   planTitle = 'Plano Atual',
   sectorColors = {}
@@ -38,34 +41,69 @@ export default function HeroBanner({
   const [isHoveringDrop, setIsHoveringDrop] = useState(false);
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-7 shadow-sm space-y-6 w-full max-w-4xl mx-auto animate-in fade-in duration-200">
+    <div className="bg-surface-container border border-outline-variant rounded-3xl p-4 sm:p-7 shadow-sm space-y-5 w-full max-w-4xl mx-auto animate-in fade-in duration-200">
       
       {/* Cabeçalho do Plano Ativo */}
-      <div className="border-b border-slate-100 dark:border-slate-800/80 pb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="border-b border-outline-variant pb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-200 dark:border-blue-900/40 shrink-0">
+          <div className="w-10 h-10 rounded-2xl bg-primary-container text-on-primary-container flex items-center justify-center border border-primary/30 shrink-0">
             <CalendarDays className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+              <span className="text-xs font-bold uppercase tracking-wider text-primary">
                 Plano Ativo
               </span>
-              <span className="text-xs text-slate-400">•</span>
-              <span className="text-xs text-slate-500 font-medium">
+              <span className="text-xs text-on-surface-variant">•</span>
+              <span className="text-xs text-on-surface-variant font-medium">
                 {hospitalName || 'Hospital'}
               </span>
             </div>
-            <h3 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
+            <h3 className="font-headline text-lg sm:text-xl font-bold text-on-surface">
               {planTitle || 'Plano de Calibração'}
             </h3>
           </div>
         </div>
 
-        <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/50">
+        <span className="px-3 py-1 rounded-full text-xs font-bold bg-warning-container text-on-warning-container border border-warning/30">
           0 equipamentos cadastrados
         </span>
       </div>
+
+      {/* OPÇÃO MAIS FÁCIL: Copiar/Duplicar Plano Ativo direto do Arkmeds */}
+      {onOpenArkmedsPlans && (
+        <div
+          onClick={onOpenArkmedsPlans}
+          className="p-5 sm:p-6 border-2 border-primary/50 rounded-2xl cursor-pointer transition bg-primary-container/25 hover:bg-primary-container/40 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm"
+        >
+          <div className="flex items-center gap-3.5 text-center sm:text-left flex-col sm:flex-row">
+            <div className="w-12 h-12 rounded-2xl bg-primary text-on-primary flex items-center justify-center shrink-0 shadow-md">
+              <Database className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap mb-0.5">
+                <h4 className="font-headline font-extrabold text-sm sm:text-base text-on-surface">
+                  Copiar Plano Ativo do Arkmeds
+                </h4>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-success-container text-on-success-container">
+                  Mais Fácil • 1 Clique
+                </span>
+              </div>
+              <p className="text-xs text-on-surface-variant">
+                Não precisa montar planilha! Escolha um plano já ativo no Arkmeds{arkmedsPlanCount > 0 ? ` (${arkmedsPlanCount} disponíveis)` : ''}, veja os aparelhos e duplique direto para bipagem.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="w-full sm:w-auto py-2.5 px-5 rounded-xl bg-primary hover:opacity-90 text-on-primary text-xs font-bold shadow-md transition active:scale-95 shrink-0 flex items-center justify-center gap-2"
+          >
+            <span>Escolher Plano Arkmeds</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Opção Principal: Subir Planilha do Plano (Dropzone Direta) */}
       <div
