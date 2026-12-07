@@ -214,7 +214,7 @@ export default function Navbar({
         <div className="flex items-center justify-between h-12 sm:h-16 gap-1.5 sm:gap-3">
           
           {/* LADO ESQUERDO: Logo + (em sm+) Seletores de Hospital & Plano */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
             
             {/* Logo da Marca */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
@@ -243,9 +243,9 @@ export default function Navbar({
             </div>
           </div>
 
-          {/* CENTRO: Abas de Navegação (Visível EXCLUSIVAMENTE em Desktop xl+ >= 1280px para espaço amplo) */}
+          {/* CENTRO: Abas de Navegação (Visível em linha única apenas em Desktop 2xl+ >= 1536px para evitar colisão em tablet paisagem) */}
           {onChangeMainTab && (
-            <nav className="hidden xl:flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-inner shrink-0 mx-2">
+            <nav className="hidden 2xl:flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-inner shrink-0 mx-2">
               <button
                 onClick={() => onChangeMainTab('conferencia')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
@@ -801,14 +801,14 @@ export default function Navbar({
       </div>
 
       {/* ============================================================
-          LINHA SECUNDÁRIA (Row 2): Abas no Tablet & Mobile (< xl / < 1280px)
-          Segmented Bar de Alta Performance para Tablets e Celulares
+          LINHA SECUNDÁRIA (Row 2): Abas no Tablet (Retrato/Paisagem) & Mobile (< 2xl / < 1536px)
+          Segmented Bar de Alta Performance sem espremer os seletores acima
       ============================================================ */}
       {onChangeMainTab && (
-        <div className="xl:hidden w-full bg-surface-container-lowest/95 border-t border-outline-variant px-2 sm:px-4 py-1.5">
+        <div className="2xl:hidden w-full bg-surface-container-lowest/95 border-t border-outline-variant px-2 sm:px-4 py-1.5">
           <nav 
             ref={mobileNavRef}
-            className="w-full max-w-4xl mx-auto flex items-center gap-1.5 bg-surface-container-low p-1.5 rounded-2xl border border-outline-variant shadow-xs overflow-x-auto no-scrollbar scroll-smooth touch-pan-x"
+            className="w-fit max-w-full mx-auto flex items-center gap-1.5 bg-surface-container-low p-1.5 rounded-2xl border border-outline-variant shadow-xs overflow-x-auto no-scrollbar scroll-smooth touch-pan-x"
           >
             <button
               type="button"
