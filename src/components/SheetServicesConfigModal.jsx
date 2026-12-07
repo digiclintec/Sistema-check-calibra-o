@@ -48,39 +48,37 @@ export default function SheetServicesConfigModal({
 
   if (!isOpen) return null;
 
-  // Garante pelo menos um parâmetro ativo
-  const toggleCalibracao = () => {
-    if (enableCalibracao && !enablePreventiva && !enableSeguranca) return;
-    setEnableCalibracao(!enableCalibracao);
-  };
+  // Alterna serviço garantindo pelo menos 1 ativo; se restar só 1 (ex: só Calibração), muda automaticamente para "Separado um por um"
+  const toggleService = (key) => {
+    const next = {
+      calibracao: key === 'calibracao' ? !enableCalibracao : enableCalibracao,
+      preventiva: key === 'preventiva' ? !enablePreventiva : enablePreventiva,
+      seguranca: key === 'seguranca' ? !enableSeguranca : enableSeguranca
+    };
+    const nextCount = [next.calibracao, next.preventiva, next.seguranca].filter(Boolean).length;
+    if (nextCount === 0) return;
 
-  const togglePreventiva = () => {
-    if (enablePreventiva && !enableCalibracao && !enableSeguranca) return;
-    setEnablePreventiva(!enablePreventiva);
-  };
+    setEnableCalibracao(next.calibracao);
+    setEnablePreventiva(next.preventiva);
+    setEnableSeguranca(next.seguranca);
 
-  const toggleSeguranca = () => {
-    if (enableSeguranca && !enableCalibracao && !enablePreventiva) return;
-    setEnableSeguranca(!enableSeguranca);
+    if (nextCount === 1) {
+      setExecutionMode('separated');
+    }
   };
 
   const handleSetOnlyCalibracao = () => {
     setEnableCalibracao(true);
     setEnablePreventiva(false);
     setEnableSeguranca(false);
+    setExecutionMode('separated');
   };
 
-  const handleLockCompletePackage = () => {
+  const handleSelectAllAtOnce = () => {
     setEnableCalibracao(true);
     setEnablePreventiva(true);
     setEnableSeguranca(true);
     setExecutionMode('all_at_once');
-  };
-
-  const handleSetAllServices = () => {
-    setEnableCalibracao(true);
-    setEnablePreventiva(true);
-    setEnableSeguranca(true);
   };
 
   const activeCount = [enableCalibracao, enablePreventiva, enableSeguranca].filter(Boolean).length;
@@ -153,7 +151,7 @@ export default function SheetServicesConfigModal({
             </div>
             <button
               type="button"
-              onClick={handleLockCompletePackage}
+              onClick={handleSelectAllAtOnce}
               className="px-3.5 py-2 rounded-xl bg-primary hover:opacity-90 text-on-primary text-xs font-black shadow-md transition shrink-0 flex items-center justify-center gap-1.5"
             >
               <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -172,7 +170,11 @@ export default function SheetServicesConfigModal({
               <button
                 type="button"
                 onClick={handleSetOnlyCalibracao}
-                className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-[11px] font-bold border border-slate-200 dark:border-slate-700 transition"
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition ${
+                  enableCalibracao && !enablePreventiva && !enableSeguranca
+                    ? 'bg-blue-600 text-white border-blue-500 shadow-xs'
+                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                }`}
               >
                 Só Calibração
               </button>
@@ -188,7 +190,7 @@ export default function SheetServicesConfigModal({
               {/* Calibração Metrológica */}
               <button
                 type="button"
-                onClick={toggleCalibracao}
+                onClick={() => toggleService('calibracao')}
                 className={`w-full p-3 rounded-2xl border text-left transition flex items-center justify-between gap-3 ${
                   enableCalibracao
                     ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-300 dark:border-blue-800 shadow-xs'
@@ -221,7 +223,7 @@ export default function SheetServicesConfigModal({
               {/* Manutenção Preventiva */}
               <button
                 type="button"
-                onClick={togglePreventiva}
+                onClick={() => toggleService('preventiva')}
                 className={`w-full p-3 rounded-2xl border text-left transition flex items-center justify-between gap-3 ${
                   enablePreventiva
                     ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 shadow-xs'
@@ -254,7 +256,7 @@ export default function SheetServicesConfigModal({
               {/* Teste de Segurança Elétrica (TSE) */}
               <button
                 type="button"
-                onClick={toggleSeguranca}
+                onClick={() => toggleService('seguranca')}
                 className={`w-full p-3 rounded-2xl border text-left transition flex items-center justify-between gap-3 ${
                   enableSeguranca
                     ? 'bg-purple-50/70 dark:bg-purple-950/30 border-purple-300 dark:border-purple-800 shadow-xs'
@@ -299,7 +301,7 @@ export default function SheetServicesConfigModal({
               {/* Opção A: Tudo de Uma Vez */}
               <button
                 type="button"
-                onClick={() => setExecutionMode('all_at_once')}
+                onClick={handleSelectAllAtOnce}
                 className={`p-3.5 rounded-2xl border text-left transition flex flex-col justify-between ${
                   executionMode === 'all_at_once'
                     ? 'bg-amber-500/10 border-amber-500 text-amber-900 dark:text-amber-200 shadow-sm ring-2 ring-amber-500/40'

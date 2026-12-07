@@ -398,6 +398,28 @@ export default function App() {
 
   const handleSaveServiceConfig = async (newConfig) => {
     setServiceConfig(newConfig);
+
+    // Garante que a frente de trabalho ativa acompanhe os serviços habilitados (ex: ao deixar Só Calibração)
+    const isCalEnabled = newConfig.enableCalibracao ?? true;
+    const isPrevEnabled = newConfig.enablePreventiva ?? true;
+    const isSegEnabled = newConfig.enableSeguranca ?? true;
+    const enabledList = [
+      isCalEnabled ? 'calibracao' : null,
+      isPrevEnabled ? 'preventiva' : null,
+      isSegEnabled ? 'seguranca' : null
+    ].filter(Boolean);
+
+    if (
+      (activeModality === 'calibracao' && !isCalEnabled) ||
+      (activeModality === 'preventiva' && !isPrevEnabled) ||
+      (activeModality === 'seguranca' && !isSegEnabled) ||
+      (activeModality === 'geral' && enabledList.length <= 1)
+    ) {
+      if (enabledList.length > 0) {
+        setActiveModality(enabledList[0]);
+      }
+    }
+
     try {
       localStorage.setItem(`calibracheck_service_config_${activeHospitalId}`, JSON.stringify(newConfig));
       await fetch('/api/service-config', {
