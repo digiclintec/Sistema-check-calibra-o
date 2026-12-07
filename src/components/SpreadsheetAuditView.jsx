@@ -69,6 +69,7 @@ export default function SpreadsheetAuditView({
   const [liveCompareError, setLiveCompareError] = useState('');
   const [liveAutoRefresh, setLiveAutoRefresh] = useState(true);
   const [liveFilter, setLiveFilter] = useState('ALL'); // 'ALL' | 'synced_done' | 'bipado_falta_os' | 'os_fechada_falta_bipar' | 'os_aberta_pendente' | 'pendente_ambos'
+  const [liveServiceFilter, setLiveServiceFilter] = useState('ALL'); // 'ALL' | 'calibracao' | 'preventiva' | 'seguranca'
   const [liveSearch, setLiveSearch] = useState('');
   const [isSyncingNewItems, setIsSyncingNewItems] = useState(false);
 
@@ -149,6 +150,60 @@ export default function SpreadsheetAuditView({
       setIsSyncingNewItems(false);
     }
   };
+
+  // Lista e resumo dinâmicos da comparação ao vivo conforme o Tipo de O.S. selecionado
+  const liveEffectiveItems = useMemo(() => {
+    const rawItems = liveCompareData?.items || [];
+    const mapped = rawItems.map(it => {
+      if (liveServiceFilter === 'ALL') {
+        return {
+          ...it,
+          effBipado: it.isBipado,
+          effOsStatus: it.osStatus,
+          effComparisonStatus: it.comparisonStatus,
+          effOs: it.latestOs || it.openOs || it.closedOs
+        };
+      }
+      const modData = it.arkModalities?.[liveServiceFilter] || {};
+      const effBipado = Boolean(modData.localChecked);
+      const effOsStatus = modData.arkStatus || 'sem_os';
+      let effComparisonStatus = 'pendente_ambos';
+      if (effBipado && effOsStatus === 'fechada') effComparisonStatus = 'synced_done';
+      else if (effBipado && effOsStatus !== 'fechada') effComparisonStatus = 'bipado_falta_os';
+      else if (!effBipado && effOsStatus === 'fechada') effComparisonStatus = 'os_fechada_falta_bipar';
+      else if (!effBipado && effOsStatus === 'aberta') effComparisonStatus = 'os_aberta_pendente';
+      return {
+        ...it,
+        effBipado,
+        effOsStatus,
+        effComparisonStatus,
+        effOs: modData.os || null
+      };
+    });
+
+    if (liveServiceFilter === 'ALL') return mapped;
+    return mapped.filter(it => {
+      const modData = it.arkModalities?.[liveServiceFilter];
+      return Boolean(modData?.os || modData?.localChecked || modData?.arkStatus !== 'sem_os');
+    });
+  }, [liveCompareData, liveServiceFilter]);
+
+  const liveEffectiveSummary = useMemo(() => {
+    const base = liveCompareData?.summary;
+    if (!base) return null;
+    if (liveServiceFilter === 'ALL') return base;
+    return {
+      ...base,
+      total: liveEffectiveItems.length,
+      osFechadas: liveEffectiveItems.filter(i => i.effOsStatus === 'fechada').length,
+      osAbertas: liveEffectiveItems.filter(i => i.effOsStatus === 'aberta').length,
+      syncedDone: liveEffectiveItems.filter(i => i.effComparisonStatus === 'synced_done').length,
+      bipadoFaltaOs: liveEffectiveItems.filter(i => i.effComparisonStatus === 'bipado_falta_os').length,
+      osFechadaFaltaBipar: liveEffectiveItems.filter(i => i.effComparisonStatus === 'os_fechada_falta_bipar').length,
+      osAbertaPendente: liveEffectiveItems.filter(i => i.effComparisonStatus === 'os_aberta_pendente').length,
+      pendenteAmbos: liveEffectiveItems.filter(i => i.effComparisonStatus === 'pendente_ambos').length
+    };
+  }, [liveCompareData, liveEffectiveItems, liveServiceFilter]);
 
   // Setores disponíveis (tanto cadastrados quanto de retirada)
   const sectors = useMemo(() => {
@@ -472,14 +527,14 @@ export default function SpreadsheetAuditView({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="font-extrabold text-base sm:text-xl tracking-tight leading-snug">
-                Espelho Seguro da Planilha & Ponto
+                Comparar Arkmeds & Espelho da Planilha
               </h2>
               <span className="bg-emerald-400/20 text-emerald-200 text-[10px] sm:text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border border-emerald-300/30 whitespace-nowrap shrink-0">
                 100% Protegido
               </span>
             </div>
             <p className="text-xs sm:text-sm text-emerald-100/80 mt-1">
-              Auditoria dos equipamentos e espelho de ponto/jornada dos técnicos sem risco de alterações acidentais.
+              Comparação ao vivo com O.S. do Arkmeds (Calibração, Preventiva e Seg. Elétrica), espelho da planilha e ponto dos técnicos.
             </p>
           </div>
         </div>
@@ -564,7 +619,7 @@ export default function SpreadsheetAuditView({
           }`}
         >
           <Radio className={`w-4 h-4 shrink-0 ${viewMode === 'arkmeds_live' ? 'animate-pulse text-emerald-300' : 'text-emerald-500'}`} />
-          <span>📡 Comparação ao Vivo (O.S. Arkmeds)</span>
+          <span>📡 Comparar Arkmeds</span>
         </button>
 
         <button
@@ -793,10 +848,10 @@ export default function SpreadsheetAuditView({
                   )}
                 </div>
                 <h3 className="font-headline text-base sm:text-lg font-extrabold text-on-surface mt-1">
-                  Acompanhamento de Fechamento de O.S. vs Bipagem
+                  Comparar Arkmeds • Fechamento de O.S. por Tipo de Serviço
                 </h3>
                 <p className="text-xs text-on-surface-variant">
-                  Compare o que já foi bipado nesta planilha com as Ordens de Serviço (O.S.) fechadas em tempo real lá no Arkmeds.
+                  Identifica automaticamente se cada O.S. do Arkmeds é <strong>Calibração</strong>, <strong>Manutenção Preventiva</strong> ou <strong>Teste de Segurança Elétrica</strong>.
                 </p>
               </div>
 
@@ -868,7 +923,7 @@ export default function SpreadsheetAuditView({
             )}
 
             {/* Cards Resumo da Comparação ao Vivo */}
-            {liveCompareData?.summary && (
+            {liveEffectiveSummary && (
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                   <button
@@ -880,7 +935,7 @@ export default function SpreadsheetAuditView({
                   >
                     <span className="text-[10px] font-bold uppercase text-emerald-500 block">✅ Tudo Fechado (2/2)</span>
                     <span className="font-display text-2xl font-black text-on-surface font-mono tabular-nums">
-                      {liveCompareData.summary.syncedDone}
+                      {liveEffectiveSummary.syncedDone}
                     </span>
                     <span className="text-[10px] text-on-surface-variant block">Bipado + O.S. Fechada</span>
                   </button>
@@ -894,7 +949,7 @@ export default function SpreadsheetAuditView({
                   >
                     <span className="text-[10px] font-bold uppercase text-amber-500 block">🟡 Falta Fechar O.S.</span>
                     <span className="font-display text-2xl font-black text-on-surface font-mono tabular-nums">
-                      {liveCompareData.summary.bipadoFaltaOs}
+                      {liveEffectiveSummary.bipadoFaltaOs}
                     </span>
                     <span className="text-[10px] text-on-surface-variant block">Já bipado, fechar no Arkmeds</span>
                   </button>
@@ -908,7 +963,7 @@ export default function SpreadsheetAuditView({
                   >
                     <span className="text-[10px] font-bold uppercase text-blue-400 block">🔵 O.S. Fechada lá</span>
                     <span className="font-display text-2xl font-black text-on-surface font-mono tabular-nums">
-                      {liveCompareData.summary.osFechadaFaltaBipar}
+                      {liveEffectiveSummary.osFechadaFaltaBipar}
                     </span>
                     <span className="text-[10px] text-on-surface-variant block">Falta bipar na planilha</span>
                   </button>
@@ -922,7 +977,7 @@ export default function SpreadsheetAuditView({
                   >
                     <span className="text-[10px] font-bold uppercase text-orange-400 block">🔓 O.S. Aberta</span>
                     <span className="font-display text-2xl font-black text-on-surface font-mono tabular-nums">
-                      {liveCompareData.summary.osAbertas}
+                      {liveEffectiveSummary.osAbertas}
                     </span>
                     <span className="text-[10px] text-on-surface-variant block">Aguardando execução</span>
                   </button>
@@ -936,14 +991,46 @@ export default function SpreadsheetAuditView({
                   >
                     <span className="text-[10px] font-bold uppercase text-primary block">📊 Progresso O.S.</span>
                     <span className="font-display text-2xl font-black text-on-surface font-mono tabular-nums">
-                      {liveCompareData.summary.total > 0
-                        ? Math.round((liveCompareData.summary.osFechadas / liveCompareData.summary.total) * 100)
+                      {liveEffectiveSummary.total > 0
+                        ? Math.round((liveEffectiveSummary.osFechadas / liveEffectiveSummary.total) * 100)
                         : 0}%
                     </span>
                     <span className="text-[10px] text-on-surface-variant block">
-                      {liveCompareData.summary.osFechadas}/{liveCompareData.summary.total} O.S. fechadas
+                      {liveEffectiveSummary.osFechadas}/{liveEffectiveSummary.total} O.S. fechadas
                     </span>
                   </button>
+                </div>
+
+                {/* Filtros Rápidos por Modalidade / Tipo de Ordem no Arkmeds */}
+                <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                  <span className="text-[11px] font-bold text-on-surface-variant mr-1">Tipo de O.S.:</span>
+                  {[
+                    { id: 'ALL', label: 'Todos os Tipos', stats: null, activeClass: 'bg-primary text-on-primary border-primary' },
+                    { id: 'calibracao', label: '🎯 Calibração', stats: liveCompareData.summary.byServiceType?.calibracao, activeClass: 'bg-blue-600 text-white border-blue-500' },
+                    { id: 'preventiva', label: '🔧 Preventiva', stats: liveCompareData.summary.byServiceType?.preventiva, activeClass: 'bg-amber-600 text-white border-amber-500' },
+                    { id: 'seguranca', label: '⚡ Seg. Elétrica', stats: liveCompareData.summary.byServiceType?.seguranca, activeClass: 'bg-purple-600 text-white border-purple-500' }
+                  ].map(mod => {
+                    const isSelected = liveServiceFilter === mod.id;
+                    return (
+                      <button
+                        key={mod.id}
+                        type="button"
+                        onClick={() => setLiveServiceFilter(mod.id)}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
+                          isSelected
+                            ? `${mod.activeClass} shadow-sm`
+                            : 'bg-surface-container-low text-on-surface border-outline-variant hover:bg-surface-container-high'
+                        }`}
+                      >
+                        <span>{mod.label}</span>
+                        {mod.stats && (
+                          <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/25 text-white' : 'bg-surface-container-high text-on-surface-variant'}`}>
+                            {mod.stats.fechadas}🔒{mod.stats.abertas > 0 ? ` • ${mod.stats.abertas}🔓` : ''}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Barra de Filtro e Busca na Comparação */}
@@ -954,7 +1041,7 @@ export default function SpreadsheetAuditView({
                       type="text"
                       value={liveSearch}
                       onChange={(e) => setLiveSearch(e.target.value)}
-                      placeholder="Buscar por Tag/IDEC, Série, Equipamento, Setor ou Nº da O.S...."
+                      placeholder="Buscar por Tag/IDEC, Série, Equipamento, Setor, Tipo ou Nº da O.S...."
                       className="w-full pl-10 pr-4 py-2 bg-surface-container-low border border-outline-variant rounded-xl text-xs text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-primary"
                     />
                   </div>
@@ -963,12 +1050,12 @@ export default function SpreadsheetAuditView({
                     onChange={(e) => setLiveFilter(e.target.value)}
                     className="px-3 py-2 bg-surface-container-low border border-outline-variant rounded-xl text-xs font-bold text-on-surface focus:outline-none focus:border-primary"
                   >
-                    <option value="ALL">Todos ({liveCompareData.summary.total})</option>
-                    <option value="synced_done">✅ Tudo Fechado ({liveCompareData.summary.syncedDone})</option>
-                    <option value="bipado_falta_os">🟡 Bipado • Falta Fechar O.S. ({liveCompareData.summary.bipadoFaltaOs})</option>
-                    <option value="os_fechada_falta_bipar">🔵 O.S. Fechada • Falta Bipar ({liveCompareData.summary.osFechadaFaltaBipar})</option>
-                    <option value="os_aberta_pendente">🔓 O.S. Aberta ({liveCompareData.summary.osAbertaPendente})</option>
-                    <option value="pendente_ambos">⏳ Pendente nos Dois ({liveCompareData.summary.pendenteAmbos})</option>
+                    <option value="ALL">Todos ({liveEffectiveSummary.total})</option>
+                    <option value="synced_done">✅ Tudo Fechado ({liveEffectiveSummary.syncedDone})</option>
+                    <option value="bipado_falta_os">🟡 Bipado • Falta Fechar O.S. ({liveEffectiveSummary.bipadoFaltaOs})</option>
+                    <option value="os_fechada_falta_bipar">🔵 O.S. Fechada • Falta Bipar ({liveEffectiveSummary.osFechadaFaltaBipar})</option>
+                    <option value="os_aberta_pendente">🔓 O.S. Aberta ({liveEffectiveSummary.osAbertaPendente})</option>
+                    <option value="pendente_ambos">⏳ Pendente nos Dois ({liveEffectiveSummary.pendenteAmbos})</option>
                   </select>
                 </div>
               </>
@@ -991,15 +1078,15 @@ export default function SpreadsheetAuditView({
                     <tr>
                       <th className="py-3 px-3">Equipamento / Tag / Setor</th>
                       <th className="py-3 px-3 text-center">Bipagem (Aqui)</th>
-                      <th className="py-3 px-3 text-center">O.S. no Arkmeds</th>
-                      <th className="py-3 px-3">Nº O.S. & Datas</th>
+                      <th className="py-3 px-3 text-center">O.S. por Serviço (Arkmeds)</th>
+                      <th className="py-3 px-3">Tipo, Nº O.S. & Datas</th>
                       <th className="py-3 px-3 text-center">Comparação</th>
                       <th className="py-3 px-3 text-right">Ações</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant">
-                    {(liveCompareData?.items || [])
-                      .filter(it => liveFilter === 'ALL' || it.comparisonStatus === liveFilter)
+                    {liveEffectiveItems
+                      .filter(it => liveFilter === 'ALL' || it.effComparisonStatus === liveFilter)
                       .filter(it => {
                         const q = liveSearch.trim().toLowerCase();
                         if (!q) return true;
@@ -1008,11 +1095,20 @@ export default function SpreadsheetAuditView({
                           it.serie.toLowerCase().includes(q) ||
                           it.equipamento.toLowerCase().includes(q) ||
                           it.setor.toLowerCase().includes(q) ||
-                          (it.latestOs?.numero || '').toLowerCase().includes(q)
+                          (it.effOs?.numero || '').toLowerCase().includes(q) ||
+                          (it.effOs?.tipoServico || '').toLowerCase().includes(q)
                         );
                       })
                       .map((it, idx) => {
-                        const os = it.latestOs || it.openOs || it.closedOs;
+                        const os = it.effOs;
+                        const mods = it.arkModalities || {};
+                        const serviceBadgeClass = (catKey) => {
+                          if (catKey === 'calibracao') return 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+                          if (catKey === 'preventiva') return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+                          if (catKey === 'seguranca') return 'bg-purple-500/15 text-purple-400 border-purple-500/30';
+                          return 'bg-surface-container-high text-on-surface-variant border-outline-variant';
+                        };
+
                         return (
                           <tr key={it.equipmentId || idx} className="hover:bg-surface-container-low transition-colors">
                             <td className="py-2.5 px-3">
@@ -1027,45 +1123,99 @@ export default function SpreadsheetAuditView({
                             </td>
 
                             <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                              {it.isBipado ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-success-container text-on-success-container">
-                                  <Check className="w-3 h-3" />
-                                  {it.isExterna ? 'Manut. Ext.' : 'Bipado OK'}
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface-container-high text-on-surface-variant">
-                                  <Clock className="w-3 h-3" />
-                                  Pendente
-                                </span>
-                              )}
+                              <div className="flex flex-col items-center gap-1">
+                                {it.effBipado ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-success-container text-on-success-container">
+                                    <Check className="w-3 h-3" />
+                                    {it.isExterna ? 'Manut. Ext.' : 'Bipado OK'}
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface-container-high text-on-surface-variant">
+                                    <Clock className="w-3 h-3" />
+                                    Pendente
+                                  </span>
+                                )}
+                                {it.localChecks && liveServiceFilter === 'ALL' && (
+                                  <div className="flex items-center gap-1 text-[9px] font-bold">
+                                    <span className={`px-1 rounded ${it.localChecks.calibracao ? 'bg-blue-500/20 text-blue-400' : 'text-on-surface-variant/40'}`}>Cal</span>
+                                    <span className={`px-1 rounded ${it.localChecks.preventiva ? 'bg-amber-500/20 text-amber-400' : 'text-on-surface-variant/40'}`}>Prev</span>
+                                    <span className={`px-1 rounded ${it.localChecks.seguranca ? 'bg-purple-500/20 text-purple-400' : 'text-on-surface-variant/40'}`}>TSE</span>
+                                  </div>
+                                )}
+                              </div>
                             </td>
 
-                            <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                              {it.osStatus === 'fechada' ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                                  🔒 Fechada
-                                </span>
-                              ) : it.osStatus === 'aberta' ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-500/20 text-orange-400 border border-orange-500/30">
-                                  🔓 {os?.estado || 'Aberta'}
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-container-high text-on-surface-variant">
-                                  Sem O.S. no ciclo
-                                </span>
-                              )}
+                            <td className="py-2.5 px-3 text-center">
+                              <div className="flex flex-wrap items-center justify-center gap-1">
+                                {[
+                                  { key: 'calibracao', short: 'Cal', icon: '🎯' },
+                                  { key: 'preventiva', short: 'Prev', icon: '🔧' },
+                                  { key: 'seguranca', short: 'TSE', icon: '⚡' }
+                                ].map(m => {
+                                  const mInfo = mods[m.key];
+                                  if (!mInfo || (mInfo.arkStatus === 'sem_os' && !mInfo.os)) return null;
+                                  const isClosedMod = mInfo.arkStatus === 'fechada';
+                                  const isOpenMod = mInfo.arkStatus === 'aberta';
+                                  return (
+                                    <a
+                                      key={m.key}
+                                      href={mInfo.os?.visualUrl || '#'}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-black border whitespace-nowrap ${
+                                        isClosedMod
+                                          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                          : isOpenMod
+                                            ? 'bg-orange-500/15 text-orange-400 border-orange-500/30'
+                                            : 'bg-surface-container-high text-on-surface-variant border-outline-variant'
+                                      }`}
+                                      title={`${m.short}: O.S. #${mInfo.os?.numero || '-'} (${mInfo.os?.estado || mInfo.arkStatus})`}
+                                    >
+                                      <span>{m.icon} {m.short}</span>
+                                      {mInfo.os?.numero && <span className="font-mono">#{mInfo.os.numero}</span>}
+                                      <span>{isClosedMod ? '🔒' : isOpenMod ? '🔓' : ''}</span>
+                                    </a>
+                                  );
+                                })}
+
+                                {!mods.calibracao?.os && !mods.preventiva?.os && !mods.seguranca?.os && (
+                                  it.effOsStatus === 'fechada' ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                      🔒 Fechada
+                                    </span>
+                                  ) : it.effOsStatus === 'aberta' ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-500/20 text-orange-400 border border-orange-500/30">
+                                      🔓 {os?.estado || 'Aberta'}
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-container-high text-on-surface-variant">
+                                      Sem O.S. no ciclo
+                                    </span>
+                                  )
+                                )}
+                              </div>
                             </td>
 
                             <td className="py-2.5 px-3 text-[11px]">
                               {os ? (
-                                <div>
-                                  <div className="font-mono font-bold text-on-surface">
-                                    O.S. #{os.numero} <span className="font-sans font-normal text-on-surface-variant">({os.tipoServico})</span>
+                                <div className="space-y-0.5">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-mono font-bold text-on-surface">
+                                      O.S. #{os.numero}
+                                    </span>
+                                    <span className={`px-1.5 py-0.2 rounded border text-[10px] font-bold ${serviceBadgeClass(os.osCategory)}`}>
+                                      {os.osCategoryLabel || os.tipoServico}
+                                    </span>
                                   </div>
                                   <div className="text-[10px] text-on-surface-variant">
                                     {os.dataConclusao ? `Concluída: ${os.dataConclusao}` : `Aberta: ${os.dataCriacao}`}
                                     {os.responsavel ? ` • ${os.responsavel}` : ''}
                                   </div>
+                                  {it.corretivaOpenOs && (
+                                    <div className="text-[9px] text-amber-400 font-semibold">
+                                      ⚠️ Corretiva aberta #{it.corretivaOpenOs.numero}
+                                    </div>
+                                  )}
                                 </div>
                               ) : it.arkPlanState?.ultimaData ? (
                                 <div className="text-[10px] text-on-surface-variant">
@@ -1077,30 +1227,31 @@ export default function SpreadsheetAuditView({
                             </td>
 
                             <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                              {it.comparisonStatus === 'synced_done' && (
+                              {it.effComparisonStatus === 'synced_done' && (
                                 <span className="text-[10px] font-black text-emerald-400">✅ Sincronizado (2/2)</span>
                               )}
-                              {it.comparisonStatus === 'bipado_falta_os' && (
+                              {it.effComparisonStatus === 'bipado_falta_os' && (
                                 <span className="text-[10px] font-black text-amber-400">🟡 Fechar O.S. lá</span>
                               )}
-                              {it.comparisonStatus === 'os_fechada_falta_bipar' && (
+                              {it.effComparisonStatus === 'os_fechada_falta_bipar' && (
                                 <span className="text-[10px] font-black text-blue-400">🔵 Falta bipar aqui</span>
                               )}
-                              {it.comparisonStatus === 'os_aberta_pendente' && (
+                              {it.effComparisonStatus === 'os_aberta_pendente' && (
                                 <span className="text-[10px] font-bold text-orange-400">🟠 Em andamento</span>
                               )}
-                              {it.comparisonStatus === 'pendente_ambos' && (
+                              {it.effComparisonStatus === 'pendente_ambos' && (
                                 <span className="text-[10px] font-medium text-on-surface-variant">⏳ Pendente</span>
                               )}
                             </td>
 
                             <td className="py-2.5 px-3 text-right whitespace-nowrap">
                               <div className="inline-flex items-center gap-1.5">
-                                {!it.isBipado && onToggleCheck && (
+                                {!it.effBipado && onToggleCheck && (
                                   <button
                                     type="button"
                                     onClick={async () => {
-                                      await onToggleCheck(it.equipmentId);
+                                      const targetMod = liveServiceFilter !== 'ALL' ? liveServiceFilter : (os?.osCategory && ['calibracao', 'preventiva', 'seguranca'].includes(os.osCategory) ? os.osCategory : undefined);
+                                      await onToggleCheck(it.equipmentId, targetMod);
                                       setTimeout(() => fetchLiveComparison(false), 350);
                                     }}
                                     className="px-2 py-1 rounded-lg bg-primary text-on-primary text-[10px] font-bold hover:opacity-90 transition"

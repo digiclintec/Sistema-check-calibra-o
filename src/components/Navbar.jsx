@@ -279,10 +279,10 @@ export default function Navbar({
                     ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-500'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
-                title="Espelho Seguro da planilha e Espelho de Ponto da Equipe"
+                title="Comparar Arkmeds, Espelho da Planilha e Espelho de Ponto da Equipe"
               >
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>Espelho Seguro</span>
+                <span>Comparar Arkmeds</span>
               </button>
 
               <button
@@ -849,10 +849,10 @@ export default function Navbar({
                   ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-500'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-750'
               }`}
-              title="Espelho Seguro da Planilha"
+              title="Comparar Arkmeds e Espelho da Planilha"
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>Espelho Seguro</span>
+              <span>Comparar Arkmeds</span>
             </button>
 
             <button

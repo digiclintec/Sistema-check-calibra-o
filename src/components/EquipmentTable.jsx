@@ -434,7 +434,7 @@ export default function EquipmentTable({
                 title="Comparar ao vivo o fechamento das O.S. no Arkmeds com esta planilha"
               >
                 <Radio className="w-3.5 h-3.5 animate-pulse" />
-                <span>Comparar O.S.</span>
+                <span>Comparar Arkmeds</span>
               </button>
             )}
           </div>

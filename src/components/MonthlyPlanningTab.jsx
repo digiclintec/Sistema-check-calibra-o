@@ -1167,7 +1167,7 @@ export default function MonthlyPlanningTab({
                                 title="Comparar ao vivo quais O.S. já foram fechadas no Arkmeds para este plano"
                               >
                                 <Radio className="w-3.5 h-3.5 text-emerald-500" />
-                                <span>Comparar O.S.</span>
+                                <span>Comparar Arkmeds</span>
                               </button>
                             )}
                           </>

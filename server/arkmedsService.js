@@ -896,9 +896,41 @@ function parseBrDateMs(dateStr) {
 }
 
 /**
+ * Classifica uma Ordem de Serviço (ou tipoServico) do Arkmeds nas modalidades reais:
+ * 'calibracao' | 'preventiva' | 'seguranca' | 'corretiva' | 'outros'
+ */
+export function classifyArkmedsOsCategory(osOrText) {
+  const rawTipo = typeof osOrText === 'string'
+    ? osOrText
+    : `${osOrText?.tipoServico || osOrText?.get_tipo_servico || osOrText?.tipo_servico || ''} ${osOrText?.problema || osOrText?.problema_str || ''}`;
+  const norm = String(rawTipo || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  if (norm.includes('calibrac')) {
+    return { key: 'calibracao', label: 'Calibração', shortLabel: 'Calibração' };
+  }
+  if (norm.includes('preventiv')) {
+    return { key: 'preventiva', label: 'Manutenção Preventiva', shortLabel: 'Preventiva' };
+  }
+  if (norm.includes('seguranca eletr') || norm.includes('teste de seguranca') || /\btse\b/.test(norm)) {
+    return { key: 'seguranca', label: 'Teste de Segurança Elétrica', shortLabel: 'Seg. Elétrica' };
+  }
+  if (norm.includes('corretiv')) {
+    return { key: 'corretiva', label: 'Manutenção Corretiva', shortLabel: 'Corretiva' };
+  }
+  return {
+    key: 'outros',
+    label: typeof osOrText === 'string' ? osOrText : (osOrText?.tipoServico || 'Outro Serviço'),
+    shortLabel: typeof osOrText === 'string' ? osOrText : (osOrText?.tipoServico || 'Outros')
+  };
+}
+
+/**
  * Busca as Ordens de Serviço (O.S.) mais recentes diretamente do Arkmeds (SOMENTE LEITURA)
  */
-export async function fetchRecentArkmedsWorkOrders({ limit = 1200, forceRefresh = false } = {}) {
+export async function fetchRecentArkmedsWorkOrders({ limit = 1500, forceRefresh = false } = {}) {
   const now = Date.now();
   if (!forceRefresh && cachedRecentOs && (now - cachedRecentOsTime) < 12 * 1000) {
     return cachedRecentOs;
@@ -934,6 +966,7 @@ export async function fetchRecentArkmedsWorkOrders({ limit = 1200, forceRefresh 
     const isClosed = estLow.includes('fechad') || estLow.includes('conclu') || estLow.includes('finaliz') || estLow.includes('encerr');
     const isCancelled = estLow.includes('cancel');
     const isOpen = !isClosed && !isCancelled;
+    const osCat = classifyArkmedsOsCategory(os);
 
     return {
       id: os.id,
@@ -943,6 +976,8 @@ export async function fetchRecentArkmedsWorkOrders({ limit = 1200, forceRefresh 
       isOpen,
       isCancelled,
       tipoServico: os.get_tipo_servico || '',
+      osCategory: osCat.key,
+      osCategoryLabel: osCat.shortLabel,
       equipamentoId: os.equipamento ? String(os.equipamento) : '',
       equipText: String(os.get_equipamento || '').trim(),
       responsavel: String(os.responsavel_str || os.get_resp_tecnico?.nome || '').trim(),
@@ -985,7 +1020,7 @@ export async function comparePlanWithArkmedsLive({
   const planResult = arkmedsPlanId
     ? await fetchArkmedsPlanEquipments(arkmedsPlanId).catch(() => null)
     : null;
-  const osResult = await fetchRecentArkmedsWorkOrders({ limit: 1200, forceRefresh });
+  const osResult = await fetchRecentArkmedsWorkOrders({ limit: 1500, forceRefresh });
 
   const arkPlanEquipments = planResult?.equipments || [];
   const orders = osResult?.orders || [];
@@ -1073,15 +1108,61 @@ export async function comparePlanWithArkmedsLive({
       .filter(o => !o.isCancelled)
       .sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
 
-    // O.S. aberta mais recente vs fechada mais recente
-    const openOs = matchedOrders.find(o => o.isOpen) || null;
-    const closedOs = matchedOrders.find(o => o.isClosed) || null;
-    const latestOs = matchedOrders[0] || null;
+    // Prioriza O.S. das 3 frentes (Calibração, Preventiva, Segurança Elétrica) para não confundir com Corretiva/Empréstimo
+    const planOrders = matchedOrders.filter(o => ['calibracao', 'preventiva', 'seguranca'].includes(o.osCategory));
+    const ordersForCompare = planOrders.length > 0 ? planOrders : matchedOrders;
+
+    const localChecks = {
+      calibracao: Boolean(eq.check_calibracao !== undefined ? eq.check_calibracao : eq.checado),
+      preventiva: Boolean(eq.check_preventiva),
+      seguranca: Boolean(eq.check_seguranca),
+      externa: Boolean(eq.check_externa)
+    };
 
     // Verifica também se a coluna "Última" do plano no Arkmeds indica execução recente
     const planUltimaMs = parseBrDateMs(arkPlanMatch?.ultimaData || '');
     const planEstadoLow = String(arkPlanMatch?.estadoArkmeds || '').toLowerCase();
     const isPlanEmDiaRecente = Boolean(planEstadoLow.includes('dia') && planUltimaMs >= recentWindowMs);
+    const arkPlanCat = arkPlanMatch?.tipoServico ? classifyArkmedsOsCategory(arkPlanMatch.tipoServico).key : null;
+
+    // Estado detalhado por frente de trabalho (Calibração | Preventiva | Teste de Segurança Elétrica)
+    const buildModalityStatus = (modKey) => {
+      const modOrders = matchedOrders.filter(o => o.osCategory === modKey);
+      const openMod = modOrders.find(o => o.isOpen) || null;
+      const recentClosedMod = modOrders.find(o => o.isClosed && (o.closedMs >= recentWindowMs || o.createdMs >= recentWindowMs)) || null;
+      const anyClosedMod = recentClosedMod || modOrders.find(o => o.isClosed) || null;
+      const planMatchesMod = arkPlanCat === modKey && isPlanEmDiaRecente;
+
+      let arkStatus = 'sem_os';
+      if (openMod && (!recentClosedMod || Number(openMod.id) > Number(recentClosedMod.id))) {
+        arkStatus = 'aberta';
+      } else if (recentClosedMod || planMatchesMod) {
+        arkStatus = 'fechada';
+      }
+
+      const preferredOs = (arkStatus === 'aberta' ? openMod : (recentClosedMod || anyClosedMod || openMod)) || modOrders[0] || null;
+      return {
+        modality: modKey,
+        localChecked: localChecks[modKey],
+        arkStatus,
+        os: preferredOs,
+        openOs: openMod,
+        closedOs: recentClosedMod || anyClosedMod
+      };
+    };
+
+    const arkModalities = {
+      calibracao: buildModalityStatus('calibracao'),
+      preventiva: buildModalityStatus('preventiva'),
+      seguranca: buildModalityStatus('seguranca')
+    };
+
+    // O.S. aberta mais recente vs fechada mais recente (focando nas frentes do plano)
+    const openOs = ordersForCompare.find(o => o.isOpen) || null;
+    const closedOs = ordersForCompare.find(o => o.isClosed && (o.closedMs >= recentWindowMs || o.createdMs >= recentWindowMs))
+      || ordersForCompare.find(o => o.isClosed)
+      || null;
+    const latestOs = ordersForCompare[0] || null;
 
     let osStatus = 'sem_os'; // 'fechada' | 'aberta' | 'sem_os'
     if (openOs && (!closedOs || (Number(openOs.id) > Number(closedOs.id)))) {
@@ -1090,10 +1171,9 @@ export async function comparePlanWithArkmedsLive({
       osStatus = 'fechada';
     } else if (isPlanEmDiaRecente) {
       osStatus = 'fechada';
-    } else if (closedOs) {
-      // Há uma O.S. fechada anterior; se nenhuma aberta existe, exibimos como referência se recente
-      osStatus = closedOs.closedMs >= recentWindowMs ? 'fechada' : 'sem_os';
     }
+
+    const corretivaOpenOs = matchedOrders.find(o => o.osCategory === 'corretiva' && o.isOpen) || null;
 
     let comparisonStatus = 'pendente_ambos';
     if (isBipado && osStatus === 'fechada') {
@@ -1111,9 +1191,11 @@ export async function comparePlanWithArkmedsLive({
       tag: eq.tag || eq.codigoBarras || '',
       serie: eq.serie || '',
       equipamento: eq.equipamento || '',
+      categoria: eq.categoria || '',
       setor: eq.setor_retirada || eq.setor || 'Geral',
       isBipado,
       isExterna,
+      localChecks,
       conferidoPor: eq.conferidoPor || eq.usuario_calibracao || eq.tecnico || null,
       dataCheck: eq.dataCheck || eq.data_calibracao || null,
       osStatus,
@@ -1121,6 +1203,9 @@ export async function comparePlanWithArkmedsLive({
       latestOs: latestOs || null,
       openOs: openOs || null,
       closedOs: closedOs || null,
+      corretivaOpenOs,
+      arkModalities,
+      planOrders: planOrders.slice(0, 6),
       totalOsFound: matchedOrders.length,
       arkPlanState: arkPlanMatch ? {
         ultimaData: arkPlanMatch.ultimaData || '',
@@ -1150,7 +1235,21 @@ export async function comparePlanWithArkmedsLive({
     osFechadaFaltaBipar: items.filter(i => i.comparisonStatus === 'os_fechada_falta_bipar').length,
     osAbertaPendente: items.filter(i => i.comparisonStatus === 'os_aberta_pendente').length,
     pendenteAmbos: items.filter(i => i.comparisonStatus === 'pendente_ambos').length,
-    newInArkmedsCount: newInArkmeds.length
+    newInArkmedsCount: newInArkmeds.length,
+    byServiceType: {
+      calibracao: {
+        fechadas: items.filter(i => i.arkModalities.calibracao.arkStatus === 'fechada').length,
+        abertas: items.filter(i => i.arkModalities.calibracao.arkStatus === 'aberta').length
+      },
+      preventiva: {
+        fechadas: items.filter(i => i.arkModalities.preventiva.arkStatus === 'fechada').length,
+        abertas: items.filter(i => i.arkModalities.preventiva.arkStatus === 'aberta').length
+      },
+      seguranca: {
+        fechadas: items.filter(i => i.arkModalities.seguranca.arkStatus === 'fechada').length,
+        abertas: items.filter(i => i.arkModalities.seguranca.arkStatus === 'aberta').length
+      }
+    }
   };
 
   return {
