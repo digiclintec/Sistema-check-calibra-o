@@ -46,6 +46,24 @@ const MONTH_NAMES = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
 ];
 
+const normalizeSearchText = (value) =>
+  String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+const ARKMEDS_UNIT_BADGE_MAP = {
+  HGLB: 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-800',
+  HA: 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800',
+  HM: 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800',
+  HG: 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800',
+  GERAL: 'bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800',
+  CME: 'bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-800',
+  IPEM: 'bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-800',
+  NEFRO: 'bg-violet-100 dark:bg-violet-950 text-violet-800 dark:text-violet-300 border-violet-300 dark:border-violet-800'
+};
+
 export default function MonthlyPlanningTab({
   plans = [],
   activePlanId,
@@ -135,9 +153,23 @@ export default function MonthlyPlanningTab({
     return 'HGLB';
   }, [hospitalName]);
 
+  const currentMonthIndex = new Date().getMonth();
+  const currentMonthName = MONTH_NAMES[currentMonthIndex];
+  const normalizedCurrentMonth = normalizeSearchText(currentMonthName);
+
+  const isCurrentMonthArkmedsPlan = (plan) => {
+    if (!plan) return false;
+    return (
+      normalizeSearchText(plan.period) === normalizedCurrentMonth ||
+      normalizeSearchText(plan.title).includes(normalizedCurrentMonth)
+    );
+  };
+
   const [arkmedsUnitFilter, setArkmedsUnitFilter] = useState('todos');
-  const [arkmedsMonthFilter, setArkmedsMonthFilter] = useState('todos');
+  const [arkmedsMonthFilter, setArkmedsMonthFilter] = useState('todos'); // 'todos' | 'current_month'
   const [arkmedsSearch, setArkmedsSearch] = useState('');
+  const [arkmedsSearchInput, setArkmedsSearchInput] = useState('');
+  const arkmedsResultsRef = useRef(null);
 
   // Contagem de planos por unidade hospitalar
   const arkmedsUnitCounts = useMemo(() => {
@@ -151,6 +183,58 @@ export default function MonthlyPlanningTab({
     });
     return counts;
   }, [arkmedsPlans]);
+
+  // Planos Arkmeds filtrados por unidade + busca textual e ordenados (hospital da equipe primeiro)
+  const sortedFilteredArkmedsPlans = useMemo(() => {
+    const q = normalizeSearchText(arkmedsSearch);
+    return arkmedsPlans
+      .filter(p => {
+        if (arkmedsUnitFilter === 'outros') {
+          if (['HGLB', 'HA', 'HM', 'HG'].includes(p.unitTag)) return false;
+        } else if (arkmedsUnitFilter !== 'todos' && p.unitTag !== arkmedsUnitFilter) {
+          return false;
+        }
+
+        if (q) {
+          return (
+            normalizeSearchText(p.title).includes(q) ||
+            normalizeSearchText(p.unitName).includes(q) ||
+            normalizeSearchText(p.period).includes(q) ||
+            normalizeSearchText(p.unitTag).includes(q) ||
+            String(p.id).includes(q)
+          );
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const aSame = a.unitTag === activeHospitalUnitTag ? 1 : 0;
+        const bSame = b.unitTag === activeHospitalUnitTag ? 1 : 0;
+        if (aSame !== bSame) return bSame - aSame;
+        return (b.numericId || Number(b.id) || 0) - (a.numericId || Number(a.id) || 0);
+      });
+  }, [arkmedsPlans, arkmedsUnitFilter, arkmedsSearch, activeHospitalUnitTag]);
+
+  // Somente os planos do mês atual (respeitando filtro de unidade/busca)
+  const currentMonthArkmedsPlans = useMemo(() => {
+    return sortedFilteredArkmedsPlans.filter(isCurrentMonthArkmedsPlan);
+  }, [sortedFilteredArkmedsPlans, normalizedCurrentMonth]);
+
+  const totalCurrentMonthArkmedsCount = useMemo(() => {
+    return arkmedsPlans.filter(isCurrentMonthArkmedsPlan).length;
+  }, [arkmedsPlans, normalizedCurrentMonth]);
+
+  const handleArkmedsSearchSubmit = (e) => {
+    if (e) e.preventDefault();
+    setArkmedsSearch(arkmedsSearchInput);
+    if (arkmedsResultsRef.current) {
+      arkmedsResultsRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
+
+  const handleClearArkmedsSearch = () => {
+    setArkmedsSearchInput('');
+    setArkmedsSearch('');
+  };
 
   // Carrega lista de planos ativos do Arkmeds (com auto-refresh opcional)
   const loadArkmedsPlans = async (force = false) => {
@@ -251,10 +335,16 @@ export default function MonthlyPlanningTab({
   };
 
   // Filtros de Planos Locais
-  const [typeFilter, setTypeFilter] = useState('todos'); // 'todos', 'anual', 'mensal'
+  const [typeFilter, setTypeFilter] = useState('todos'); // 'todos', 'mes_atual', 'anual', 'mensal'
   const [yearFilter, setYearFilter] = useState('todos');
   const [statusFilter, setStatusFilter] = useState('todos'); // 'todos', 'em_andamento', 'encerrados'
   const [searchPlan, setSearchPlan] = useState('');
+  const [searchPlanInput, setSearchPlanInput] = useState('');
+
+  const handleLocalPlanSearchSubmit = (e) => {
+    if (e) e.preventDefault();
+    setSearchPlan(searchPlanInput);
+  };
 
   // Filtros da Visão de Cronograma / Previsão
   const [selectedCronogramaYear, setSelectedCronogramaYear] = useState(() => String(new Date().getFullYear()));
@@ -302,8 +392,16 @@ export default function MonthlyPlanningTab({
   // Filtra os planos
   const filteredPlans = useMemo(() => {
     return plans.filter(p => {
-      // Tipo
-      if (typeFilter !== 'todos') {
+      // Tipo ou Planos do Mês Atual
+      if (typeFilter === 'mes_atual') {
+        const matchesMonthName =
+          normalizeSearchText(p.mes).includes(normalizedCurrentMonth) ||
+          normalizeSearchText(p.title).includes(normalizedCurrentMonth);
+        const matchesStartMonth =
+          typeof p.dataInicio === 'string' &&
+          Number(p.dataInicio.split('-')[1]) === currentMonthIndex + 1;
+        if (!matchesMonthName && !matchesStartMonth) return false;
+      } else if (typeFilter !== 'todos') {
         const pTipo = p.tipo || (p.ano ? 'anual' : 'mensal');
         if (pTipo !== typeFilter) return false;
       }
@@ -317,15 +415,15 @@ export default function MonthlyPlanningTab({
       if (statusFilter === 'encerrados' && p.status !== 'encerrado') return false;
       // Busca
       if (searchPlan.trim()) {
-        const q = searchPlan.toLowerCase();
-        const titleMatch = (p.title || '').toLowerCase().includes(q);
-        const descMatch = (p.descricao || '').toLowerCase().includes(q);
-        const fileMatch = (p.fileName || '').toLowerCase().includes(q);
+        const q = normalizeSearchText(searchPlan);
+        const titleMatch = normalizeSearchText(p.title).includes(q);
+        const descMatch = normalizeSearchText(p.descricao).includes(q);
+        const fileMatch = normalizeSearchText(p.fileName).includes(q);
         if (!titleMatch && !descMatch && !fileMatch) return false;
       }
       return true;
     });
-  }, [plans, typeFilter, yearFilter, statusFilter, searchPlan]);
+  }, [plans, typeFilter, yearFilter, statusFilter, searchPlan, normalizedCurrentMonth, currentMonthIndex]);
 
   // Estatísticas gerais agregadas
   const overallStats = useMemo(() => {
@@ -699,6 +797,15 @@ export default function MonthlyPlanningTab({
                   Todos os Tipos
                 </button>
                 <button
+                  onClick={() => setTypeFilter('mes_atual')}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1 ${
+                    typeFilter === 'mes_atual' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Calendar className="w-3 h-3" />
+                  <span>Planos do Mês ({currentMonthName})</span>
+                </button>
+                <button
                   onClick={() => setTypeFilter('anual')}
                   className={`px-2.5 py-1 rounded-lg font-bold transition ${
                     typeFilter === 'anual' ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs' : 'text-slate-500 hover:text-slate-800'
@@ -760,17 +867,42 @@ export default function MonthlyPlanningTab({
               </select>
             </div>
 
-            {/* Busca rápida */}
-            <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Buscar plano..."
-                value={searchPlan}
-                onChange={(e) => setSearchPlan(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
-              />
-            </div>
+            {/* Busca rápida com botão Pesquisar */}
+            <form onSubmit={handleLocalPlanSearchSubmit} className="flex items-center gap-1.5 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-56">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Pesquisar plano..."
+                  value={searchPlanInput}
+                  onChange={(e) => {
+                    setSearchPlanInput(e.target.value);
+                    setSearchPlan(e.target.value);
+                  }}
+                  className="w-full pl-8 pr-7 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+                />
+                {searchPlanInput && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchPlanInput('');
+                      setSearchPlan('');
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    title="Limpar pesquisa"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="submit"
+                className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition flex items-center gap-1.5 shrink-0 active:scale-95"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Pesquisar</span>
+              </button>
+            </form>
           </div>
 
           {/* Grid de Planos */}
@@ -1101,11 +1233,76 @@ export default function MonthlyPlanningTab({
               <span>Sua equipe está alocada em: <strong className="text-white underline">{hospitalName || 'Hospital Geral Dr. Luiz Buaiz'}</strong></span>
             </div>
 
-            {/* BARRA DE FILTROS POR HOSPITAL & BUSCA */}
-            <div className="mt-5 pt-4 border-t border-purple-500/20 flex flex-col md:flex-row md:items-center justify-between gap-3">
-              
-              {/* Filtro por Unidade Hospitalar com Cores e Contagens */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
+            {/* BARRA DE PESQUISA COM BOTÃO E FILTROS POR MÊS / HOSPITAL */}
+            <div className="mt-5 pt-4 border-t border-purple-500/20 space-y-3">
+              {/* Linha 1: Barra de Pesquisa ampla + Botão Pesquisar + Filtro Rápido Planos do Mês */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                <form onSubmit={handleArkmedsSearchSubmit} className="flex items-center gap-2 flex-1 max-w-2xl">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-purple-300 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={arkmedsSearchInput}
+                      onChange={(e) => {
+                        setArkmedsSearchInput(e.target.value);
+                        setArkmedsSearch(e.target.value);
+                      }}
+                      placeholder={`Pesquisar plano (ex: ${currentMonthName}, HGLB, Semestral, #31)...`}
+                      className="w-full pl-10 pr-8 py-2.5 text-xs sm:text-sm rounded-xl bg-purple-950/70 border border-purple-400/30 text-white placeholder-purple-300/70 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400"
+                    />
+                    {arkmedsSearchInput && (
+                      <button
+                        type="button"
+                        onClick={handleClearArkmedsSearch}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-purple-300 hover:text-white hover:bg-white/10 transition"
+                        title="Limpar pesquisa"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black bg-cyan-400 hover:bg-cyan-300 text-slate-950 shadow-lg shadow-cyan-500/20 transition flex items-center gap-1.5 shrink-0 active:scale-95"
+                  >
+                    <Search className="w-4 h-4" />
+                    <span>Pesquisar</span>
+                  </button>
+                </form>
+
+                {/* Alternador rápido: Planos do Mês vs Todos os Meses */}
+                <div className="flex items-center gap-1.5 bg-black/25 p-1 rounded-xl border border-white/15 self-start lg:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setArkmedsMonthFilter(prev => (prev === 'current_month' ? 'todos' : 'current_month'))}
+                    className={`px-3 py-2 rounded-lg text-xs font-black transition flex items-center gap-1.5 ${
+                      arkmedsMonthFilter === 'current_month'
+                        ? 'bg-emerald-500 text-white shadow-md ring-2 ring-emerald-300'
+                        : 'text-emerald-200 hover:bg-white/10'
+                    }`}
+                  >
+                    <CalendarDays className="w-3.5 h-3.5" />
+                    <span>Planos do Mês ({currentMonthName})</span>
+                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-black/25 text-white">
+                      {totalCurrentMonthArkmedsCount}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setArkmedsMonthFilter('todos')}
+                    className={`px-3 py-2 rounded-lg text-xs font-bold transition ${
+                      arkmedsMonthFilter === 'todos'
+                        ? 'bg-white/20 text-white shadow-xs'
+                        : 'text-purple-200 hover:bg-white/10'
+                    }`}
+                  >
+                    Todos os Planos
+                  </button>
+                </div>
+              </div>
+
+              {/* Linha 2: Filtro por Unidade Hospitalar (quebra de linha limpa sem cortar texto) */}
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {[
                   { id: 'todos', label: 'Todos os Planos Ativos', count: arkmedsUnitCounts.todos, color: 'bg-primary', ring: 'ring-primary' },
                   { id: 'HGLB', label: 'HGLB - Dr. Luiz Buaiz', count: arkmedsUnitCounts.HGLB, color: 'bg-blue-600', ring: 'ring-blue-400' },
@@ -1120,8 +1317,9 @@ export default function MonthlyPlanningTab({
                   return (
                     <button
                       key={tab.id}
+                      type="button"
                       onClick={() => setArkmedsUnitFilter(tab.id)}
-                      className={`px-3 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
                         isSelected
                           ? `${tab.color} text-white shadow-lg ring-2 ${tab.ring}`
                           : 'bg-white/10 text-purple-200 hover:bg-white/20'
@@ -1138,19 +1336,6 @@ export default function MonthlyPlanningTab({
                   );
                 })}
               </div>
-
-              {/* Busca por texto */}
-              <div className="relative w-full md:w-64">
-                <Search className="w-3.5 h-3.5 text-purple-300 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={arkmedsSearch}
-                  onChange={(e) => setArkmedsSearch(e.target.value)}
-                  placeholder="Buscar plano (ex: Março)..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-purple-950/60 border border-purple-500/30 text-white placeholder-purple-300/60 focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-
             </div>
           </div>
 
@@ -1173,47 +1358,220 @@ export default function MonthlyPlanningTab({
             </div>
           )}
 
+          {/* LISTA DEDICADA: PLANOS DO MÊS (SOMENTE OS PLANOS DO MÊS ATUAL) */}
+          {arkmedsPlans.length > 0 && (!arkmedsSearch.trim() || currentMonthArkmedsPlans.length > 0) && (
+            <div ref={arkmedsResultsRef} className="rounded-3xl border-2 border-emerald-500/40 bg-emerald-50/40 dark:bg-emerald-950/20 overflow-hidden shadow-sm">
+              <div className="px-4 sm:px-6 py-3.5 bg-emerald-600/10 dark:bg-emerald-900/30 border-b border-emerald-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <CalendarDays className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                        Planos do Mês
+                      </h4>
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase bg-emerald-600 text-white">
+                        {currentMonthName}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/80 dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                        {currentMonthArkmedsPlans.length} {currentMonthArkmedsPlans.length === 1 ? 'plano' : 'planos'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300">
+                      Lista exclusiva com somente os planos referentes ao mês atual ({currentMonthName}).
+                    </p>
+                  </div>
+                </div>
+
+                {arkmedsMonthFilter === 'current_month' && (
+                  <button
+                    type="button"
+                    onClick={() => setArkmedsMonthFilter('todos')}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition self-start sm:self-auto"
+                  >
+                    Ver todos os planos ({sortedFilteredArkmedsPlans.length})
+                  </button>
+                )}
+              </div>
+
+              {currentMonthArkmedsPlans.length > 0 ? (
+                <div className="divide-y divide-emerald-500/15 bg-white/80 dark:bg-slate-900/70">
+                  {currentMonthArkmedsPlans.map(plan => {
+                    const localPlan = plans.find(p => p.arkmedsPlanId === String(plan.id) || p.id === `plan_arkmeds_${plan.id}`);
+                    const isCurrentlyActive = localPlan && localPlan.id === activePlanId;
+                    const isEnabling = enablingPlanId === plan.id;
+                    const isSameHospital = plan.unitTag === activeHospitalUnitTag;
+                    const unitColorBadge = ARKMEDS_UNIT_BADGE_MAP[plan.unitTag] || 'bg-slate-100 text-slate-800 border-slate-300';
+
+                    return (
+                      <div
+                        key={`month-list-${plan.id}`}
+                        className={`px-4 sm:px-6 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 transition ${
+                          isCurrentlyActive ? 'bg-purple-50/70 dark:bg-purple-950/30' : 'hover:bg-emerald-50/40 dark:hover:bg-slate-800/50'
+                        }`}
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-black inline-flex items-center gap-1 ${unitColorBadge}`}>
+                              <Building2 className="w-3 h-3 shrink-0" />
+                              <span>{plan.unitName}</span>
+                            </span>
+                            {isSameHospital && (
+                              <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 text-[10px] font-black">
+                                Sua Unidade
+                              </span>
+                            )}
+                            <span className="text-[10px] font-mono text-slate-400">
+                              ID #{plan.id}
+                            </span>
+                          </div>
+
+                          <h5 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+                            {plan.title}
+                          </h5>
+
+                          <div className="flex items-center gap-2 flex-wrap text-[11px]">
+                            {isCurrentlyActive ? (
+                              <span className="font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Planilha Ativa ({localPlan.equipments?.length || 0} aparelhos)
+                              </span>
+                            ) : localPlan ? (
+                              <span className="font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1">
+                                <Layers className="w-3.5 h-3.5" />
+                                Já Duplicado ({localPlan.equipments?.length || 0} aparelhos)
+                              </span>
+                            ) : (
+                              <span className="font-bold text-purple-600 dark:text-purple-300 flex items-center gap-1">
+                                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                                Pronto para duplicar para bipagem
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handlePreviewArkmedsPlan(plan)}
+                            className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition flex items-center gap-1.5 active:scale-95"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-cyan-500" />
+                            <span>Ver Aparelhos</span>
+                          </button>
+
+                          {localPlan ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onSwitchPlan) onSwitchPlan(localPlan.id);
+                                  if (onNavigateToConferencia) onNavigateToConferencia();
+                                }}
+                                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-sm active:scale-95"
+                              >
+                                <Zap className="w-3.5 h-3.5" />
+                                <span>{isCurrentlyActive ? 'Bipar Agora' : 'Ativar Bipagem'}</span>
+                              </button>
+
+                              {onNavigateToAuditoria && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (onSwitchPlan) onSwitchPlan(localPlan.id);
+                                    onNavigateToAuditoria();
+                                  }}
+                                  className="px-3 py-2 rounded-xl text-xs font-bold bg-blue-600/15 hover:bg-blue-600/25 text-blue-600 dark:text-blue-300 border border-blue-500/30 transition flex items-center gap-1 active:scale-95"
+                                >
+                                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                                  <span>Planilha</span>
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleEnableArkmedsPlan(plan, 'duplicate', 'conferencia')}
+                              disabled={isEnabling}
+                              className="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 disabled:opacity-50 text-white transition flex items-center gap-1.5 shadow-md shadow-purple-500/20 active:scale-95"
+                            >
+                              {isEnabling ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Copy className="w-3.5 h-3.5 text-amber-300" />}
+                              <span>{isEnabling ? 'Duplicando...' : 'Duplicar Plano p/ Bipagem'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="p-5 text-center text-xs sm:text-sm text-slate-600 dark:text-slate-300 bg-white/70 dark:bg-slate-900/60">
+                  Nenhum plano encontrado para <strong>{currentMonthName}</strong> neste filtro de unidade.
+                  {arkmedsUnitFilter !== 'todos' && (
+                    <button
+                      type="button"
+                      onClick={() => setArkmedsUnitFilter('todos')}
+                      className="ml-2 text-emerald-600 dark:text-emerald-400 font-bold underline"
+                    >
+                      Mostrar todas as unidades
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* GRID DE CARDS DOS PLANOS ARKMEDS COM DIFERENCIAÇÃO VISUAL POR HOSPITAL */}
-          {arkmedsPlans.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-              {arkmedsPlans
-                .filter(p => {
-                  if (arkmedsUnitFilter === 'outros') {
-                    if (['HGLB', 'HA', 'HM', 'HG'].includes(p.unitTag)) return false;
-                  } else if (arkmedsUnitFilter !== 'todos' && p.unitTag !== arkmedsUnitFilter) {
-                    return false;
-                  }
+          {arkmedsPlans.length > 0 && arkmedsMonthFilter !== 'current_month' && (
+            <div ref={!currentMonthArkmedsPlans.length || arkmedsSearch.trim() ? arkmedsResultsRef : undefined} className="space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap px-1">
+                <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-purple-500" />
+                  <span>
+                    {arkmedsSearch.trim()
+                      ? `Resultados da pesquisa (${sortedFilteredArkmedsPlans.length})`
+                      : `Todos os Planos Ativos (${sortedFilteredArkmedsPlans.length})`}
+                  </span>
+                </h4>
+                {arkmedsSearch.trim() && (
+                  <button
+                    type="button"
+                    onClick={handleClearArkmedsSearch}
+                    className="text-xs font-bold text-purple-600 dark:text-purple-300 hover:underline flex items-center gap-1"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Limpar pesquisa</span>
+                  </button>
+                )}
+              </div>
 
-                  if (arkmedsSearch.trim()) {
-                    const q = arkmedsSearch.trim().toLowerCase();
-                    return p.title.toLowerCase().includes(q) || p.unitName.toLowerCase().includes(q);
-                  }
+              {sortedFilteredArkmedsPlans.length === 0 ? (
+                <div className="p-8 text-center rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                  <Search className="w-7 h-7 text-slate-400 mx-auto" />
+                  <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                    Nenhum plano encontrado para "{arkmedsSearch}"
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleClearArkmedsSearch();
+                      setArkmedsUnitFilter('todos');
+                    }}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-600 text-white hover:bg-purple-500 transition"
+                  >
+                    Mostrar todos os planos
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                  {sortedFilteredArkmedsPlans.map(plan => {
+                    const localPlan = plans.find(p => p.arkmedsPlanId === String(plan.id) || p.id === `plan_arkmeds_${plan.id}`);
+                    const isCurrentlyActive = localPlan && localPlan.id === activePlanId;
+                    const isEnabling = enablingPlanId === plan.id;
+                    const isSameHospital = plan.unitTag === activeHospitalUnitTag;
 
-                  return true;
-                })
-                .sort((a, b) => {
-                  const aSame = a.unitTag === activeHospitalUnitTag ? 1 : 0;
-                  const bSame = b.unitTag === activeHospitalUnitTag ? 1 : 0;
-                  if (aSame !== bSame) return bSame - aSame;
-                  return (b.numericId || Number(b.id) || 0) - (a.numericId || Number(a.id) || 0);
-                })
-                .map(plan => {
-                  const localPlan = plans.find(p => p.arkmedsPlanId === String(plan.id) || p.id === `plan_arkmeds_${plan.id}`);
-                  const isCurrentlyActive = localPlan && localPlan.id === activePlanId;
-                  const isEnabling = enablingPlanId === plan.id;
-                  const isSameHospital = plan.unitTag === activeHospitalUnitTag;
-
-                  // Cores personalizadas por hospital
-                  const unitColorBadge = {
-                    HGLB: 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-800',
-                    HA: 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800',
-                    HM: 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800',
-                    HG: 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800',
-                    GERAL: 'bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800',
-                    CME: 'bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-800',
-                    IPEM: 'bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-800',
-                    NEFRO: 'bg-violet-100 dark:bg-violet-950 text-violet-800 dark:text-violet-300 border-violet-300 dark:border-violet-800'
-                  }[plan.unitTag] || 'bg-slate-100 text-slate-800 border-slate-300';
+                    const unitColorBadge = ARKMEDS_UNIT_BADGE_MAP[plan.unitTag] || 'bg-slate-100 text-slate-800 border-slate-300';
 
                   return (
                     <div
@@ -1351,6 +1709,8 @@ export default function MonthlyPlanningTab({
                     </div>
                   );
                 })}
+                </div>
+              )}
             </div>
           )}
 
