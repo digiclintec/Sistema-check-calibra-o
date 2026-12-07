@@ -464,33 +464,33 @@ export default function SpreadsheetAuditView({
     <div className="space-y-4 sm:space-y-6 animate-in fade-in duration-200">
       
       {/* Banner de Segurança & Modo Somente Leitura */}
-      <div className="bg-gradient-to-r from-emerald-600 via-teal-700 to-slate-900 text-white p-4 sm:p-5 rounded-3xl shadow-lg border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
+      <div className="bg-gradient-to-r from-emerald-600 via-teal-700 to-slate-900 text-white p-4 sm:p-5 rounded-3xl shadow-lg border border-emerald-500/30 flex flex-col xl:flex-row xl:items-center justify-between gap-4 overflow-hidden">
+        <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
           <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md flex items-center justify-center border border-white/20 shrink-0 shadow-inner">
             <ShieldCheck className="w-6 h-6 text-emerald-300 stroke-[2.5]" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="font-extrabold text-base sm:text-xl tracking-tight">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="font-extrabold text-base sm:text-xl tracking-tight leading-snug">
                 Espelho Seguro da Planilha & Ponto
               </h2>
-              <span className="bg-emerald-400/20 text-emerald-200 text-[10px] sm:text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border border-emerald-300/30">
+              <span className="bg-emerald-400/20 text-emerald-200 text-[10px] sm:text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border border-emerald-300/30 whitespace-nowrap shrink-0">
                 100% Protegido
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-emerald-100/80 mt-0.5">
+            <p className="text-xs sm:text-sm text-emerald-100/80 mt-1">
               Auditoria dos equipamentos e espelho de ponto/jornada dos técnicos sem risco de alterações acidentais.
             </p>
           </div>
         </div>
 
         {/* Botões de Exportação e Atualização */}
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap xl:justify-end min-w-0 max-w-full">
           {onRefresh && (
             <button
               onClick={onRefresh}
               disabled={isRefreshing}
-              className="py-2 px-3 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition border border-white/15"
+              className="py-2 px-3 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition border border-white/15 whitespace-nowrap shrink-0"
               title="Atualizar dados em tempo real"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
@@ -501,7 +501,7 @@ export default function SpreadsheetAuditView({
           {onOpenMergeModal && (
             <button
               onClick={onOpenMergeModal}
-              className="py-2 px-3.5 bg-indigo-500/25 hover:bg-indigo-500/40 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition border border-indigo-400/40 shadow-sm"
+              className="py-2 px-3.5 bg-indigo-500/25 hover:bg-indigo-500/40 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition border border-indigo-400/40 shadow-sm whitespace-nowrap shrink-0"
               title="Mesclar e unir calibrações de outra planilha ou PDF ao plano atual sem apagar nem duplicar equipamentos"
             >
               <GitMerge className="w-3.5 h-3.5 text-indigo-300" />
@@ -509,29 +509,29 @@ export default function SpreadsheetAuditView({
             </button>
           )}
 
-          {viewMode === 'equipments' ? (
-            <button
-              onClick={handleExportAuditExcel}
-              className="py-2 px-3.5 bg-white text-slate-900 hover:bg-emerald-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-md active:scale-95"
-              title="Exportar espelho completo da planilha para Excel"
-            >
-              <Download className="w-4 h-4 text-emerald-600" />
-              <span>Baixar Espelho Excel</span>
-            </button>
-          ) : (
+          {viewMode === 'ponto' ? (
             <button
               onClick={handleExportPontoExcel}
-              className="py-2 px-3.5 bg-white text-slate-900 hover:bg-blue-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-md active:scale-95"
+              className="py-2 px-3.5 bg-white text-slate-900 hover:bg-blue-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-md active:scale-95 whitespace-nowrap shrink-0"
               title="Exportar espelho de ponto dos técnicos para Excel"
             >
               <Download className="w-4 h-4 text-blue-600" />
               <span>Baixar Espelho de Ponto (Excel)</span>
             </button>
+          ) : (
+            <button
+              onClick={handleExportAuditExcel}
+              className="py-2 px-3.5 bg-white text-slate-900 hover:bg-emerald-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-md active:scale-95 whitespace-nowrap shrink-0"
+              title="Exportar espelho completo da planilha para Excel"
+            >
+              <Download className="w-4 h-4 text-emerald-600" />
+              <span>Baixar Espelho Excel</span>
+            </button>
           )}
 
           <button
             onClick={() => window.print()}
-            className="p-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition border border-white/15 hidden sm:flex items-center justify-center"
+            className="p-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition border border-white/15 hidden sm:flex items-center justify-center shrink-0"
             title="Imprimir relatório"
           >
             <Printer className="w-4 h-4" />
