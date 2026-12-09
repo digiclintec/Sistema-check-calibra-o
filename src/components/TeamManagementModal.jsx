@@ -30,6 +30,7 @@ import {
 import * as XLSX from 'xlsx';
 import { MODALITIES } from '../utils/modalities';
 import { exportStyledPontoExcel } from '../utils/excelExporter';
+import { toggleHospitalAccessSelection, getUserHospitalIds } from '../utils/hospitalAccess';
 
 export default function TeamManagementModal({ 
   isOpen, 
@@ -39,7 +40,9 @@ export default function TeamManagementModal({
   hospitalName = 'Hospital',
   activeHospitalId,
   hospitals = [],
-  initialTab = 'users'
+  initialTab = 'users',
+  onRefreshHospitals = null,
+  onUserUpdated = null
 }) {
   const [activeTab, setActiveTab] = useState(initialTab || 'users');
   const [users, setUsers] = useState([]);
@@ -66,6 +69,7 @@ export default function TeamManagementModal({
   // Edição de hospitais vinculados ao usuário
   const [editingPermsUserId, setEditingPermsUserId] = useState(null);
   const [editingPermsHospitalIds, setEditingPermsHospitalIds] = useState([]);
+  const [editingPermsRole, setEditingPermsRole] = useState('operador');
 
   const isMaster = currentUser?.role === 'master' || currentUser?.email?.toLowerCase() === 'digiclintec@gmail.com';
   const isAdmin = currentUser?.role === 'admin' || isMaster;
@@ -83,7 +87,7 @@ export default function TeamManagementModal({
   const loadUsers = async () => {
     setLoading(true);
     try {
-      const hospParam = (!isMaster && activeHospitalId) ? `?hospitalId=${encodeURIComponent(activeHospitalId)}` : '';
+      const hospParam = (!isAdmin && activeHospitalId) ? `?hospitalId=${encodeURIComponent(activeHospitalId)}` : '';
       const res = await fetch(`/api/users${hospParam}`);
       const data = await res.json();
       if (data.success && data.users) {
@@ -97,10 +101,10 @@ export default function TeamManagementModal({
   };
 
   // Limitação de visibilidade por hospital:
-  // O Master pode ver todos os usuários cadastrados.
-  // Técnicos e supervisores locais enxergam ESTRITAMENTE os técnicos alocados no seu hospital!
+  // Master e Admin enxergam todos os usuários para poder transferir operadores/admins entre hospitais.
+  // Operadores enxergam estritamente os técnicos alocados no seu hospital.
   const visibleUsers = useMemo(() => {
-    if (isMaster) {
+    if (isAdmin) {
       return users;
     }
 
@@ -115,7 +119,7 @@ export default function TeamManagementModal({
       // Retorna apenas se o usuário pertencer a este hospital ou for o próprio usuário logado
       return uHospIds.includes(targetHospId) || (u.role === 'master' && uHospIds.includes('all')) || u.id === currentUser?.id;
     });
-  }, [users, isMaster, activeHospitalId, currentUser]);
+  }, [users, isAdmin, activeHospitalId, currentUser]);
 
   const handleCreateUser = async (e) => {
     e.preventDefault();
@@ -131,9 +135,10 @@ export default function TeamManagementModal({
     setLoading(true);
     setMessage(null);
 
-    // Se não for master, o usuário é vinculado obrigatoriamente e exclusivamente a este hospital
-    const targetHospId = activeHospitalId || currentUser?.hospitalIds?.[0] || currentUser?.hospitalId || 'hosp_central';
-    const targetHospIds = isMaster ? selectedHospitalIds : [targetHospId];
+    const targetHospId = activeHospitalId || currentUser?.hospitalIds?.[0] || currentUser?.hospitalId || hospitals?.[0]?.id || 'hosp_central';
+    const targetHospIds = isAdmin
+      ? (selectedHospitalIds.length > 0 ? selectedHospitalIds : [targetHospId])
+      : [targetHospId];
 
     try {
       const res = await fetch('/api/users', {
@@ -171,42 +176,11 @@ export default function TeamManagementModal({
   };
 
   const handleToggleHospSelection = (hospId) => {
-    if (hospId === 'all') {
-      if (selectedHospitalIds.includes('all')) {
-        setSelectedHospitalIds(hospitals[0]?.id ? [hospitals[0].id] : []);
-      } else {
-        setSelectedHospitalIds(['all']);
-      }
-      return;
-    }
-
-    let next = selectedHospitalIds.filter(id => id !== 'all');
-    if (next.includes(hospId)) {
-      next = next.filter(id => id !== hospId);
-      if (next.length === 0) next = ['all'];
-    } else {
-      next.push(hospId);
-    }
-    setSelectedHospitalIds(next);
+    setSelectedHospitalIds(prev => toggleHospitalAccessSelection(prev, hospId, hospitals));
   };
 
   const handleToggleEditingPerms = (hospId) => {
-    if (hospId === 'all') {
-      if (editingPermsHospitalIds.includes('all')) {
-        setEditingPermsHospitalIds(hospitals[0]?.id ? [hospitals[0].id] : []);
-      } else {
-        setEditingPermsHospitalIds(['all']);
-      }
-      return;
-    }
-    let next = editingPermsHospitalIds.filter(id => id !== 'all');
-    if (next.includes(hospId)) {
-      next = next.filter(id => id !== hospId);
-      if (next.length === 0) next = ['all'];
-    } else {
-      next.push(hospId);
-    }
-    setEditingPermsHospitalIds(next);
+    setEditingPermsHospitalIds(prev => toggleHospitalAccessSelection(prev, hospId, hospitals));
   };
 
   const handleSaveUserPermissions = async (userId) => {
@@ -215,7 +189,7 @@ export default function TeamManagementModal({
       return;
     }
     if (!editingPermsHospitalIds || editingPermsHospitalIds.length === 0) {
-      setMessage({ type: 'error', text: 'Selecione pelo menos um hospital ou marque "Todos os Hospitais".' });
+      setMessage({ type: 'error', text: 'Selecione pelo menos um hospital ou "Todos os Hospitais".' });
       return;
     }
     try {
@@ -224,6 +198,7 @@ export default function TeamManagementModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: userId,
+          role: editingPermsRole,
           hospitalIds: editingPermsHospitalIds,
           requesterId: currentUser?.id,
           requesterEmail: currentUser?.email
@@ -231,9 +206,11 @@ export default function TeamManagementModal({
       });
       const data = await res.json();
       if (data.success) {
-        setMessage({ type: 'success', text: 'Hospitais do usuário atualizados com sucesso!' });
+        setMessage({ type: 'success', text: 'Hospitais e perfil do usuário atualizados com sucesso!' });
         setEditingPermsUserId(null);
         loadUsers();
+        if (onRefreshHospitals) onRefreshHospitals();
+        if (onUserUpdated && data.user) onUserUpdated(data.user);
       } else {
         setMessage({ type: 'error', text: data.message || 'Erro ao atualizar permissões.' });
       }
@@ -843,10 +820,8 @@ export default function TeamManagementModal({
                                   setEditingPermsUserId(null);
                                 } else {
                                   setEditingPermsUserId(u.id);
-                                  const currentIds = Array.isArray(u.hospitalIds) && u.hospitalIds.length > 0
-                                    ? u.hospitalIds
-                                    : [u.hospitalId || 'all'];
-                                  setEditingPermsHospitalIds(currentIds);
+                                  setEditingPermsHospitalIds(getUserHospitalIds(u));
+                                  setEditingPermsRole(u.role || 'operador');
                                 }
                               }}
                               className={`px-2.5 py-1 text-xs rounded-lg transition flex items-center gap-1 font-semibold border ${
@@ -886,19 +861,33 @@ export default function TeamManagementModal({
                         {/* Inline hospital permissions form */}
                         {editingPermsUserId === u.id && (
                           <div className="w-full pt-3 mt-2 border-t border-slate-800 space-y-2.5">
-                            <div className="flex items-center justify-between text-xs font-bold text-blue-300">
-                              <span>Marque os hospitais autorizados para {u.name}:</span>
-                              <button
-                                type="button"
-                                onClick={() => setEditingPermsUserId(null)}
-                                className="text-slate-400 hover:text-white"
-                              >
-                                Cancelar
-                              </button>
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-bold text-blue-300">
+                              <span>Selecione os hospitais e perfil de {u.name}:</span>
+                              <div className="flex items-center gap-2">
+                                <select
+                                  value={editingPermsRole}
+                                  onChange={(e) => setEditingPermsRole(e.target.value)}
+                                  className="px-2 py-1 bg-slate-950 border border-slate-700 rounded-lg text-xs font-bold text-white focus:outline-none focus:border-blue-500"
+                                >
+                                  <option value="operador">Operador / Técnico</option>
+                                  <option value="admin">Admin / Supervisor</option>
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPermsUserId(null)}
+                                  className="text-slate-400 hover:text-white"
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-2 bg-slate-900 rounded-xl border border-slate-800">
-                              <label className="flex items-center gap-2 p-1.5 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer">
+                              <label className={`flex items-center gap-2 p-1.5 rounded-lg border cursor-pointer transition ${
+                                editingPermsHospitalIds.includes('all')
+                                  ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
+                                  : 'bg-slate-950 border-slate-800 text-slate-300'
+                              }`}>
                                 <input
                                   type="checkbox"
                                   checked={editingPermsHospitalIds.includes('all')}
@@ -908,24 +897,44 @@ export default function TeamManagementModal({
                                 <span className="text-xs font-bold text-white">🌐 Todos os Hospitais</span>
                               </label>
 
-                              {hospitals.map(h => (
+                              {hospitals.map(h => {
+                                const isChecked = editingPermsHospitalIds.includes(h.id);
+                                const isViaAll = editingPermsHospitalIds.includes('all');
+                                return (
                                 <label
                                   key={h.id}
-                                  className={`flex items-center gap-2 p-1.5 rounded-lg border cursor-pointer text-xs transition ${
-                                    editingPermsHospitalIds.includes(h.id)
-                                      ? 'bg-blue-950/20 border-blue-500/40 text-blue-200'
+                                  className={`flex items-center justify-between gap-2 p-1.5 rounded-lg border cursor-pointer text-xs transition ${
+                                    isChecked
+                                      ? 'bg-blue-950/40 border-blue-500 text-blue-100'
+                                      : isViaAll
+                                      ? 'bg-slate-950/60 border-blue-500/25 text-slate-300 hover:border-blue-400'
                                       : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                                   }`}
                                 >
-                                  <input
-                                    type="checkbox"
-                                    checked={editingPermsHospitalIds.includes(h.id)}
-                                    onChange={() => handleToggleEditingPerms(h.id)}
-                                    className="rounded text-blue-600 focus:ring-0"
-                                  />
-                                  <span className="truncate">{h.name}</span>
+                                  <span className="flex items-center gap-2 min-w-0">
+                                    <input
+                                      type="checkbox"
+                                      checked={isViaAll || isChecked}
+                                      onChange={() => handleToggleEditingPerms(h.id)}
+                                      className="rounded text-blue-600 focus:ring-0"
+                                    />
+                                    <span className="truncate">{h.name}</span>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setEditingPermsHospitalIds([h.id]);
+                                    }}
+                                    title="Mover somente para este hospital"
+                                    className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 hover:bg-blue-600 text-slate-300 hover:text-white shrink-0 transition"
+                                  >
+                                    Só este
+                                  </button>
                                 </label>
-                              ))}
+                                );
+                              })}
                             </div>
 
                             <div className="flex justify-end">
@@ -1041,7 +1050,7 @@ export default function TeamManagementModal({
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
                   Vincular ao Hospital:
                 </label>
-                {isMaster ? (
+                {isAdmin ? (
                   <div className="space-y-1.5 p-2 rounded-xl bg-slate-950 border border-slate-800 max-h-40 overflow-y-auto">
                     <label className="flex items-center gap-2 p-1.5 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer">
                       <input
@@ -1053,24 +1062,43 @@ export default function TeamManagementModal({
                       <span className="text-xs font-bold text-white">🌐 Todos os Hospitais</span>
                     </label>
 
-                    {hospitals.map(h => (
+                    {hospitals.map(h => {
+                      const isChecked = selectedHospitalIds.includes(h.id);
+                      const isViaAll = selectedHospitalIds.includes('all');
+                      return (
                       <label 
                         key={h.id} 
-                        className={`flex items-center gap-2 p-1.5 rounded-lg border cursor-pointer text-xs ${
-                          selectedHospitalIds.includes(h.id)
-                            ? 'bg-blue-950/20 border-blue-500/40 text-blue-200'
-                            : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                        className={`flex items-center justify-between gap-2 p-1.5 rounded-lg border cursor-pointer text-xs ${
+                          isChecked
+                            ? 'bg-blue-950/40 border-blue-500 text-blue-100'
+                            : isViaAll
+                            ? 'bg-slate-900/60 border-blue-500/25 text-slate-300 hover:border-blue-400'
+                            : 'bg-slate-900/60 border-slate-800 text-slate-300'
                         }`}
                       >
-                        <input
-                          type="checkbox"
-                          checked={selectedHospitalIds.includes(h.id)}
-                          onChange={() => handleToggleHospSelection(h.id)}
-                          className="rounded text-blue-600 focus:ring-0"
-                        />
-                        <span className="truncate">{h.name}</span>
+                        <span className="flex items-center gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={isViaAll || isChecked}
+                            onChange={() => handleToggleHospSelection(h.id)}
+                            className="rounded text-blue-600 focus:ring-0"
+                          />
+                          <span className="truncate">{h.name}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setSelectedHospitalIds([h.id]);
+                          }}
+                          className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 hover:bg-blue-600 text-slate-300 hover:text-white shrink-0 transition"
+                        >
+                          Só este
+                        </button>
                       </label>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300 flex items-center gap-2">

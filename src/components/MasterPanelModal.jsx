@@ -23,6 +23,7 @@ import {
   Save,
   Check
 } from 'lucide-react';
+import { toggleHospitalAccessSelection } from '../utils/hospitalAccess';
 
 export default function MasterPanelModal({ 
   isOpen, 
@@ -31,7 +32,8 @@ export default function MasterPanelModal({
   hospitals = [],
   activeHospitalId,
   onSwitchHospital,
-  onRefreshHospitals
+  onRefreshHospitals,
+  onUserUpdated = null
 }) {
   const [users, setUsers] = useState([]);
   const [activeTab, setActiveTab] = useState('hospitals'); // 'hospitals' | 'create_hospital' | 'users' | 'create_user'
@@ -67,6 +69,7 @@ export default function MasterPanelModal({
   // Inline user hospital permissions editing
   const [editingPermsUserId, setEditingPermsUserId] = useState(null);
   const [editingPermsHospitalIds, setEditingPermsHospitalIds] = useState([]);
+  const [editingPermsRole, setEditingPermsRole] = useState('operador');
 
   useEffect(() => {
     if (isOpen) {
@@ -91,48 +94,16 @@ export default function MasterPanelModal({
   };
 
   const handleToggleHospSelection = (hospId) => {
-    if (hospId === 'all') {
-      if (selectedHospitalIds.includes('all')) {
-        setSelectedHospitalIds(hospitals[0]?.id ? [hospitals[0].id] : []);
-      } else {
-        setSelectedHospitalIds(['all']);
-      }
-      return;
-    }
-
-    let next = selectedHospitalIds.filter(id => id !== 'all');
-    if (next.includes(hospId)) {
-      next = next.filter(id => id !== hospId);
-      if (next.length === 0) next = ['all'];
-    } else {
-      next.push(hospId);
-    }
-    setSelectedHospitalIds(next);
+    setSelectedHospitalIds(prev => toggleHospitalAccessSelection(prev, hospId, hospitals));
   };
 
   const handleToggleEditingPerms = (hospId) => {
-    if (hospId === 'all') {
-      if (editingPermsHospitalIds.includes('all')) {
-        setEditingPermsHospitalIds(hospitals[0]?.id ? [hospitals[0].id] : []);
-      } else {
-        setEditingPermsHospitalIds(['all']);
-      }
-      return;
-    }
-
-    let next = editingPermsHospitalIds.filter(id => id !== 'all');
-    if (next.includes(hospId)) {
-      next = next.filter(id => id !== hospId);
-      if (next.length === 0) next = ['all'];
-    } else {
-      next.push(hospId);
-    }
-    setEditingPermsHospitalIds(next);
+    setEditingPermsHospitalIds(prev => toggleHospitalAccessSelection(prev, hospId, hospitals));
   };
 
   const handleSaveUserPermissions = async (userId) => {
     if (!editingPermsHospitalIds || editingPermsHospitalIds.length === 0) {
-      setMessage({ type: 'error', text: 'Selecione pelo menos um hospital ou marque "Todos os Hospitais".' });
+      setMessage({ type: 'error', text: 'Selecione pelo menos um hospital ou "Todos os Hospitais".' });
       return;
     }
     try {
@@ -141,6 +112,7 @@ export default function MasterPanelModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: userId,
+          role: editingPermsRole,
           hospitalIds: editingPermsHospitalIds,
           requesterId: currentUser?.id,
           requesterEmail: currentUser?.email
@@ -148,10 +120,11 @@ export default function MasterPanelModal({
       });
       const data = await res.json();
       if (data.success) {
-        setMessage({ type: 'success', text: 'Hospitais do usuário atualizados com sucesso!' });
+        setMessage({ type: 'success', text: 'Hospitais e perfil do usuário atualizados com sucesso!' });
         setEditingPermsUserId(null);
         loadUsers();
         if (onRefreshHospitals) onRefreshHospitals();
+        if (onUserUpdated && data.user) onUserUpdated(data.user);
       } else {
         setMessage({ type: 'error', text: data.message || 'Erro ao atualizar permissões.' });
       }
@@ -982,6 +955,7 @@ export default function MasterPanelModal({
                               } else {
                                 setEditingPermsUserId(u.id);
                                 setEditingPermsHospitalIds(userHospIds);
+                                setEditingPermsRole(u.role || 'operador');
                               }
                             }}
                             className={`py-1.5 px-3 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
@@ -1021,20 +995,34 @@ export default function MasterPanelModal({
                     {/* Inline Hospital Permissions Editor */}
                     {isEditingPerms && (
                       <div className="p-3.5 rounded-xl bg-slate-900 border border-blue-500/40 space-y-3 animate-in fade-in">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <span className="text-xs font-bold text-blue-300">
-                            Selecione os hospitais que {u.name} pode acessar:
+                            Selecione os hospitais e cargo de {u.name}:
                           </span>
-                          <button
-                            onClick={() => setEditingPermsUserId(null)}
-                            className="text-slate-400 hover:text-white text-xs"
-                          >
-                            Cancelar
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <select
+                              value={editingPermsRole}
+                              onChange={(e) => setEditingPermsRole(e.target.value)}
+                              className="px-2.5 py-1 bg-slate-950 border border-slate-700 rounded-lg text-xs font-bold text-white focus:outline-none focus:border-blue-500"
+                            >
+                              <option value="operador">Operador / Técnico</option>
+                              <option value="admin">Admin / Supervisor</option>
+                            </select>
+                            <button
+                              onClick={() => setEditingPermsUserId(null)}
+                              className="text-slate-400 hover:text-white text-xs"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                          <label className="flex items-center gap-2 p-2 rounded-lg bg-slate-950/80 border border-slate-800 cursor-pointer hover:border-slate-700">
+                          <label className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer hover:border-slate-700 transition ${
+                            editingPermsHospitalIds.includes('all')
+                              ? 'bg-emerald-950/30 border-emerald-500/50 text-emerald-200'
+                              : 'bg-slate-950/80 border-slate-800 text-slate-300'
+                          }`}>
                             <input
                               type="checkbox"
                               checked={editingPermsHospitalIds.includes('all')}
@@ -1044,24 +1032,44 @@ export default function MasterPanelModal({
                             <span className="text-xs font-bold text-white">🌐 Todos os Hospitais</span>
                           </label>
 
-                          {hospitals.map(h => (
+                          {hospitals.map(h => {
+                            const isChecked = editingPermsHospitalIds.includes(h.id);
+                            const isViaAll = editingPermsHospitalIds.includes('all');
+                            return (
                             <label 
                               key={h.id} 
-                              className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer transition ${
-                                editingPermsHospitalIds.includes(h.id)
-                                  ? 'bg-blue-950/30 border-blue-500/50 text-blue-200'
+                              className={`flex items-center justify-between gap-2 p-2 rounded-lg border cursor-pointer transition ${
+                                isChecked
+                                  ? 'bg-blue-950/40 border-blue-500 text-blue-100'
+                                  : isViaAll
+                                  ? 'bg-slate-950/60 border-blue-500/25 text-slate-300 hover:border-blue-400'
                                   : 'bg-slate-950/80 border-slate-800 text-slate-300 hover:border-slate-700'
                               }`}
                             >
-                              <input
-                                type="checkbox"
-                                checked={editingPermsHospitalIds.includes(h.id)}
-                                onChange={() => handleToggleEditingPerms(h.id)}
-                                className="rounded text-blue-600 focus:ring-0"
-                              />
-                              <span className="text-xs font-medium truncate">{h.name}</span>
+                              <span className="flex items-center gap-2 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked || isViaAll}
+                                  onChange={() => handleToggleEditingPerms(h.id)}
+                                  className="rounded text-blue-600 focus:ring-0"
+                                />
+                                <span className="text-xs font-medium truncate">{h.name}</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setEditingPermsHospitalIds([h.id]);
+                                }}
+                                title="Mover somente para este hospital"
+                                className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 hover:bg-blue-600 text-slate-300 hover:text-white shrink-0 transition"
+                              >
+                                Só este
+                              </button>
                             </label>
-                          ))}
+                            );
+                          })}
                         </div>
 
                         <div className="flex justify-end gap-2 pt-1">
@@ -1201,24 +1209,43 @@ export default function MasterPanelModal({
                       <span className="text-xs font-bold text-white">🌐 Todos os Hospitais (Global)</span>
                     </label>
 
-                    {hospitals.map(h => (
+                    {hospitals.map(h => {
+                      const isChecked = selectedHospitalIds.includes(h.id);
+                      const isViaAll = selectedHospitalIds.includes('all');
+                      return (
                       <label 
                         key={h.id} 
-                        className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer transition ${
-                          selectedHospitalIds.includes(h.id)
-                            ? 'bg-blue-950/30 border-blue-500/50 text-blue-200'
+                        className={`flex items-center justify-between gap-2 p-2 rounded-lg border cursor-pointer transition ${
+                          isChecked
+                            ? 'bg-blue-950/40 border-blue-500 text-blue-100'
+                            : isViaAll
+                            ? 'bg-slate-950/60 border-blue-500/25 text-slate-300 hover:border-blue-400'
                             : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                         }`}
                       >
-                        <input
-                          type="checkbox"
-                          checked={selectedHospitalIds.includes(h.id)}
-                          onChange={() => handleToggleHospSelection(h.id)}
-                          className="rounded text-blue-600 focus:ring-0"
-                        />
-                        <span className="text-xs font-medium truncate">{h.name}</span>
+                        <span className="flex items-center gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={isViaAll || isChecked}
+                            onChange={() => handleToggleHospSelection(h.id)}
+                            className="rounded text-blue-600 focus:ring-0"
+                          />
+                          <span className="text-xs font-medium truncate">{h.name}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setSelectedHospitalIds([h.id]);
+                          }}
+                          className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 hover:bg-blue-600 text-slate-300 hover:text-white shrink-0 transition"
+                        >
+                          Só este
+                        </button>
                       </label>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>

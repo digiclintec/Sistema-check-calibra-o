@@ -37,6 +37,7 @@ import * as XLSX from 'xlsx';
 import { getSectorColor, getEffectiveSector, getSectorBadgeStyles } from '../utils/sectorColors';
 import { exportStyledEquipmentsExcel, exportStyledPontoExcel } from '../utils/excelExporter';
 import { detectEquipmentCategory, getCategoryBreakdown } from '../utils/equipmentCategory';
+import { syncLocalPlanWithArkmeds } from '../utils/arkmedsPlanSync';
 
 export default function SpreadsheetAuditView({
   equipments = [],
@@ -74,6 +75,7 @@ export default function SpreadsheetAuditView({
   const [compareMode, setCompareMode] = useState('padrao'); // 'padrao' | 'total'
   const [liveSearch, setLiveSearch] = useState('');
   const [isSyncingNewItems, setIsSyncingNewItems] = useState(false);
+  const [liveSyncNotice, setLiveSyncNotice] = useState(null);
 
   useEffect(() => {
     if (initialViewMode) {
@@ -154,23 +156,23 @@ export default function SpreadsheetAuditView({
     const targetArkId = compareArkPlanId || activePlan?.arkmedsPlanId;
     if (!targetArkId || isSyncingNewItems) return;
     setIsSyncingNewItems(true);
+    setLiveSyncNotice(null);
+    setLiveCompareError('');
     try {
-      const res = await fetch('/api/arkmeds/plans/enable', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          planId: targetArkId,
-          planTitle: activePlan?.title || planTitle,
-          hospitalId
-        })
+      const data = await syncLocalPlanWithArkmeds({
+        hospitalId,
+        localPlanId: activePlan?.id,
+        arkmedsPlanId: targetArkId,
+        removeMissing: true
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        if (onRefresh) await onRefresh();
-        await fetchLiveComparison(true);
-      }
+      setLiveSyncNotice({
+        type: 'success',
+        text: data.message || `Espelho sincronizado (+${data.addedCount || 0}, -${data.removedCount || 0}).`
+      });
+      if (onRefresh) await onRefresh();
+      await fetchLiveComparison(true);
     } catch (err) {
-      setLiveCompareError('Erro ao sincronizar novos aparelhos: ' + err.message);
+      setLiveCompareError('Erro ao sincronizar plano com Arkmeds: ' + err.message);
     } finally {
       setIsSyncingNewItems(false);
     }
@@ -1005,6 +1007,19 @@ export default function SpreadsheetAuditView({
                   <span>{liveAutoRefresh ? 'Auto 20s: ON' : 'Auto 20s: OFF'}</span>
                 </button>
 
+                {(compareArkPlanId || activePlan?.arkmedsPlanId) && activePlan?.id && (
+                  <button
+                    type="button"
+                    onClick={handleSyncNewFromArkmedsPlan}
+                    disabled={isSyncingNewItems}
+                    className="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                    title="Espelhar 100% com a lista atual do Arkmeds (entra novos, sai excluídos, preserva bipes)"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncingNewItems ? 'animate-spin' : ''}`} />
+                    <span>{isSyncingNewItems ? 'Espelhando...' : 'Espelhar Lista 100%'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => fetchLiveComparison(true)}
@@ -1017,6 +1032,19 @@ export default function SpreadsheetAuditView({
               </div>
             </div>
 
+            {liveSyncNotice && (
+              <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-between gap-2">
+                <span>✅ {liveSyncNotice.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setLiveSyncNotice(null)}
+                  className="text-emerald-200 hover:text-white"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
             {liveCompareError && (
               <div className="p-3 rounded-xl bg-error-container text-on-error-container text-xs font-medium flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -1024,11 +1052,26 @@ export default function SpreadsheetAuditView({
               </div>
             )}
 
-            {/* Aviso caso existam novos aparelhos adicionados no Plano do Arkmeds */}
-            {liveCompareData?.newInArkmeds?.length > 0 && (
+            {/* Aviso caso existam aparelhos adicionados ou excluídos no Plano do Arkmeds */}
+            {(liveCompareData?.newInArkmeds?.length > 0 || liveCompareData?.removedFromArkmeds?.length > 0) && (
               <div className="p-3.5 rounded-2xl bg-primary-container/50 border border-primary/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="text-xs text-on-surface">
-                  <strong className="font-extrabold">✨ +{liveCompareData.newInArkmeds.length} novos aparelhos</strong> entraram no plano do Arkmeds depois que você clonou esta planilha!
+                <div className="text-xs text-on-surface space-y-0.5">
+                  <div className="font-bold">
+                    🔄 Diferença detectada no plano do Arkmeds:
+                    {liveCompareData?.newInArkmeds?.length > 0 && (
+                      <span className="ml-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-extrabold">
+                        +{liveCompareData.newInArkmeds.length} adicionado(s)
+                      </span>
+                    )}
+                    {liveCompareData?.removedFromArkmeds?.length > 0 && (
+                      <span className="ml-1.5 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-extrabold">
+                        -{liveCompareData.removedFromArkmeds.length} excluído(s)
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-on-surface-variant">
+                    Clique ao lado para deixar esta planilha 100% igual ao Arkmeds preservando todos os bipes já feitos.
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -1037,7 +1080,7 @@ export default function SpreadsheetAuditView({
                   className="px-3.5 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSyncingNewItems ? 'animate-spin' : ''}`} />
-                  <span>{isSyncingNewItems ? 'Importando...' : 'Atualizar Planilha com Novos'}</span>
+                  <span>{isSyncingNewItems ? 'Sincronizando...' : 'Sincronizar 100% com Arkmeds'}</span>
                 </button>
               </div>
             )}
@@ -1265,6 +1308,11 @@ export default function SpreadsheetAuditView({
                                 {isExtHighlight && (
                                   <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded-full bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40">
                                     🟣 Externa
+                                  </span>
+                                )}
+                                {it.missingInArkmeds && (
+                                  <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40" title="Este equipamento não consta mais neste plano do Arkmeds">
+                                    Excluído no Arkmeds
                                   </span>
                                 )}
                               </div>

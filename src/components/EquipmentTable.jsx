@@ -33,7 +33,8 @@ import {
   Pencil,
   Plus,
   FileSpreadsheet,
-  Radio
+  Radio,
+  RefreshCw
 } from 'lucide-react';
 import { extractCleanSerialNumber, parseCompositeBarcode } from '../utils/gs1Parser';
 import { MODALITIES, isEquipmentChecked, getCheckMeta } from '../utils/modalities';
@@ -58,7 +59,10 @@ export default function EquipmentTable({
   onEditEquipment = null,
   onOpenAddEquipment = null,
   onNavigateToAuditoria = null,
-  onNavigateToLiveCompare = null
+  onNavigateToLiveCompare = null,
+  activePlan = null,
+  onSyncWithArkmeds = null,
+  isSyncingArkmeds = false
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSector, setSelectedSector] = useState('ALL');
@@ -435,6 +439,19 @@ export default function EquipmentTable({
               >
                 <Radio className="w-3.5 h-3.5 animate-pulse" />
                 <span>Comparar Arkmeds</span>
+              </button>
+            )}
+
+            {activePlan?.arkmedsPlanId && onSyncWithArkmeds && (
+              <button
+                type="button"
+                onClick={() => onSyncWithArkmeds(activePlan)}
+                disabled={isSyncingArkmeds}
+                className="py-1.5 px-2.5 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-700 dark:text-emerald-300 rounded-xl text-xs font-bold flex items-center gap-1.5 border border-emerald-500/40 transition active:scale-95 disabled:opacity-50"
+                title="Atualizar lista de aparelhos deste plano para ficar 100% igual ao Arkmeds (entra novos e sai excluídos, preservando bipes)"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingArkmeds ? 'animate-spin' : ''}`} />
+                <span>{isSyncingArkmeds ? 'Sincronizando...' : 'Atualizar do Arkmeds'}</span>
               </button>
             )}
           </div>

@@ -1049,6 +1049,133 @@ export async function fetchRecentArkmedsWorkOrders({ limit = 1500, forceRefresh 
 }
 
 /**
+ * Extrai chaves normalizadas de correspondência entre equipamentos locais e do Arkmeds.
+ */
+export function getEquipmentMatchKeys(item) {
+  if (!item) return [];
+  const IGNORED = new Set(['n/a', 'na', 'ni', '-', 's/n', 'null', 'undefined']);
+  const seen = new Set();
+  const keys = [];
+  for (const raw of [item.arkmedsId, item.tag, item.serie, item.patrimonio, item.codigoBarras]) {
+    if (raw === undefined || raw === null) continue;
+    const norm = String(raw).trim().toLowerCase();
+    if (!norm || IGNORED.has(norm) || seen.has(norm)) continue;
+    seen.add(norm);
+    keys.push(norm);
+  }
+  return keys;
+}
+
+/**
+ * Mescla a lista local de um plano com a lista ao vivo do Arkmeds (espelho 100%):
+ * - Preserva 100% dos checks locais (calibração, preventiva, segurança, externa), datas, usuários, setor de retirada, observações e devolução.
+ * - Atualiza metadados (nome, categoria, setor, validade, estado Arkmeds).
+ * - Adiciona novos equipamentos que entraram no plano do Arkmeds.
+ * - Remove equipamentos excluídos do plano no Arkmeds (quando removeMissing=true e o Arkmeds retornar lista não vazia).
+ */
+export function mergePlanEquipmentsWithArkmeds(localEquipments = [], arkPlanEquipments = [], { removeMissing = true, idPrefix = '' } = {}) {
+  const localList = Array.isArray(localEquipments) ? localEquipments : [];
+  const arkList = Array.isArray(arkPlanEquipments) ? arkPlanEquipments : [];
+
+  const localByKey = new Map();
+  for (const eq of localList) {
+    for (const k of getEquipmentMatchKeys(eq)) {
+      if (!localByKey.has(k)) {
+        localByKey.set(k, eq);
+      }
+    }
+  }
+
+  const matchedLocal = new Set();
+  const addedItems = [];
+  const mergedFromArk = [];
+  let keptCount = 0;
+
+  arkList.forEach((arkEq, idx) => {
+    let existing = null;
+    for (const k of getEquipmentMatchKeys(arkEq)) {
+      const candidate = localByKey.get(k);
+      if (candidate && !matchedLocal.has(candidate)) {
+        existing = candidate;
+        break;
+      }
+    }
+
+    if (existing) {
+      matchedLocal.add(existing);
+      keptCount++;
+      mergedFromArk.push({
+        ...existing,
+        ...arkEq,
+        id: existing.id || arkEq.id,
+        serie: arkEq.serie || existing.serie || '',
+        tag: arkEq.tag || existing.tag || '',
+        codigoBarras: arkEq.codigoBarras || existing.codigoBarras || arkEq.tag || arkEq.serie || '',
+        setor: arkEq.setor || existing.setor || 'Geral',
+        checado: Boolean(existing.checado),
+        check_calibracao: Boolean(existing.check_calibracao),
+        data_calibracao: existing.data_calibracao || null,
+        usuario_calibracao: existing.usuario_calibracao || null,
+        check_preventiva: Boolean(existing.check_preventiva),
+        data_preventiva: existing.data_preventiva || null,
+        usuario_preventiva: existing.usuario_preventiva || null,
+        check_seguranca: Boolean(existing.check_seguranca),
+        data_seguranca: existing.data_seguranca || null,
+        usuario_seguranca: existing.usuario_seguranca || null,
+        check_externa: Boolean(existing.check_externa),
+        data_externa: existing.data_externa || null,
+        usuario_externa: existing.usuario_externa || null,
+        motivo_externa: existing.motivo_externa || null,
+        devolvido: Boolean(existing.devolvido),
+        dataDevolucao: existing.dataDevolucao || null,
+        usuarioDevolucao: existing.usuarioDevolucao || null,
+        setor_retirada: existing.setor_retirada || arkEq.setor || existing.setor || 'Geral',
+        observacao: existing.observacao || '',
+        dataCheck: existing.dataCheck || null,
+        conferidoPor: existing.conferidoPor || existing.tecnico || existing.usuarioCheck || null,
+        tecnico: existing.tecnico || existing.usuarioCheck || null,
+        usuarioCheck: existing.usuarioCheck || existing.conferidoPor || null
+      });
+    } else {
+      const freshItem = {
+        ...arkEq,
+        id: idPrefix ? `${idPrefix}_eq_${Date.now()}_${idx + 1}` : arkEq.id,
+        checado: false,
+        check_calibracao: false,
+        data_calibracao: null,
+        usuario_calibracao: null,
+        check_preventiva: false,
+        data_preventiva: null,
+        usuario_preventiva: null,
+        check_seguranca: false,
+        data_seguranca: null,
+        usuario_seguranca: null,
+        check_externa: false,
+        data_externa: null,
+        usuario_externa: null,
+        motivo_externa: null,
+        dataCheck: null
+      };
+      addedItems.push(freshItem);
+      mergedFromArk.push(freshItem);
+    }
+  });
+
+  const removedItems = localList.filter(eq => !matchedLocal.has(eq));
+  const shouldRemove = Boolean(removeMissing && arkList.length > 0);
+  const mergedEquipments = shouldRemove ? mergedFromArk : [...mergedFromArk, ...removedItems];
+
+  return {
+    mergedEquipments,
+    addedItems,
+    removedItems: shouldRemove ? removedItems : [],
+    addedCount: addedItems.length,
+    removedCount: shouldRemove ? removedItems.length : 0,
+    keptCount
+  };
+}
+
+/**
  * Compara ao vivo uma planilha/plano do sistema com o Plano Ativo e Ordens de Serviço (O.S.) do Arkmeds
  */
 export async function comparePlanWithArkmedsLive({
@@ -1077,13 +1204,10 @@ export async function comparePlanWithArkmedsLive({
     ? rawOrders.filter(o => !o.unitTag || o.unitTag === targetUnitTag)
     : rawOrders;
 
-  // Indexa equipamentos do plano ao vivo do Arkmeds por tag, série e patrimônio
+  // Indexa equipamentos do plano ao vivo do Arkmeds por arkmedsId, tag, série, patrimônio e código de barras
   const arkPlanByKey = new Map();
   for (const ae of arkPlanEquipments) {
-    const keys = [ae.arkmedsId, ae.tag, ae.serie, ae.patrimonio]
-      .filter(Boolean)
-      .map(k => String(k).trim().toLowerCase());
-    for (const k of keys) {
+    for (const k of getEquipmentMatchKeys(ae)) {
       if (!arkPlanByKey.has(k)) arkPlanByKey.set(k, ae);
     }
   }
@@ -1115,16 +1239,13 @@ export async function comparePlanWithArkmedsLive({
     );
     const isExterna = Boolean(eq.check_externa);
 
-    const eqKeys = [eq.arkmedsId, eq.tag, eq.serie, eq.patrimonio, eq.codigoBarras]
-      .filter(Boolean)
-      .map(k => String(k).trim());
-
-    eqKeys.forEach(k => localKeysSet.add(k.toLowerCase()));
+    const eqKeys = getEquipmentMatchKeys(eq);
+    eqKeys.forEach(k => localKeysSet.add(k));
 
     // 1. Localiza item equivalente no plano vivo do Arkmeds
     let arkPlanMatch = null;
     for (const k of eqKeys) {
-      const m = arkPlanByKey.get(k.toLowerCase());
+      const m = arkPlanByKey.get(k);
       if (m) {
         arkPlanMatch = m;
         break;
@@ -1330,6 +1451,7 @@ export async function comparePlanWithArkmedsLive({
       planOrders: planOrders.slice(0, 6),
       otherOrdersCount: matchedOrders.length - allowedOrders.length,
       totalOsFound: allowedOrders.length,
+      missingInArkmeds: Boolean(arkPlanEquipments.length > 0 && !arkPlanMatch),
       arkPlanState: arkPlanMatch ? {
         ultimaData: arkPlanMatch.ultimaData || '',
         vencimento: arkPlanMatch.vencimento || '',
@@ -1340,13 +1462,25 @@ export async function comparePlanWithArkmedsLive({
     };
   });
 
-  // Detecta novos equipamentos que entraram no plano ativo do Arkmeds e ainda não estão na planilha clonada
+  // Detecta novos equipamentos que entraram no plano ativo do Arkmeds e ainda não estão na planilha local
   const newInArkmeds = arkPlanEquipments.filter(ae => {
-    const keys = [ae.tag, ae.serie, ae.patrimonio, ae.codigoBarras]
-      .filter(Boolean)
-      .map(k => String(k).trim().toLowerCase());
+    const keys = getEquipmentMatchKeys(ae);
     return !keys.some(k => localKeysSet.has(k));
   });
+
+  // Detecta equipamentos que ainda estão na planilha local mas foram removidos do plano no Arkmeds
+  const removedFromArkmeds = arkPlanEquipments.length > 0
+    ? items
+        .filter(i => i.missingInArkmeds)
+        .map(i => ({
+          id: i.equipmentId,
+          tag: i.tag,
+          serie: i.serie,
+          equipamento: i.equipamento,
+          setor: i.setor,
+          isBipado: i.isBipado
+        }))
+    : [];
 
   const summary = {
     total: items.length,
@@ -1361,6 +1495,7 @@ export async function comparePlanWithArkmedsLive({
     osAbertaPendente: items.filter(i => i.comparisonStatus === 'os_aberta_pendente').length,
     pendenteAmbos: items.filter(i => i.comparisonStatus === 'pendente_ambos').length,
     newInArkmedsCount: newInArkmeds.length,
+    removedFromArkmedsCount: removedFromArkmeds.length,
     compareMode: mode,
     hospitalUnitTag: targetUnitTag || null,
     byServiceType: {
@@ -1393,6 +1528,7 @@ export async function comparePlanWithArkmedsLive({
     totalOsInArkmeds: osResult?.totalInArkmeds || 0,
     summary,
     items,
-    newInArkmeds
+    newInArkmeds,
+    removedFromArkmeds
   };
 }

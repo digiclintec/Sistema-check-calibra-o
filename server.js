@@ -16,7 +16,8 @@ import {
   listArkmedsPlans,
   fetchArkmedsPlanEquipments,
   searchArkmedsEquipmentUniversal,
-  comparePlanWithArkmedsLive
+  comparePlanWithArkmedsLive,
+  mergePlanEquipmentsWithArkmeds
 } from './server/arkmedsService.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -747,6 +748,10 @@ app.post('/api/hospitals/assign-users', (req, res) => {
     return res.status(400).json({ success: false, message: 'ID do hospital e lista de usuários são obrigatórios.' });
   }
 
+  const db = readDb();
+  const allHospIds = (db.hospitals || []).map(h => h.id).filter(Boolean);
+  const fallbackHospId = allHospIds[0] || 'hosp_central';
+
   const users = readUsers();
   users.forEach(u => {
     // Master sempre tem acesso total
@@ -760,15 +765,17 @@ app.post('/api/hospitals/assign-users', (req, res) => {
         uHospIds.push(hospitalId);
       }
     } else {
-      // Remover acesso a este hospital específico
-      if (!uHospIds.includes('all')) {
+      // Remover acesso a este hospital específico (inclusive expandindo 'all' para os demais hospitais)
+      if (uHospIds.includes('all')) {
+        uHospIds = allHospIds.filter(id => id !== hospitalId);
+      } else {
         uHospIds = uHospIds.filter(id => id !== hospitalId);
-        if (uHospIds.length === 0) uHospIds = ['hosp_central'];
       }
+      if (uHospIds.length === 0) uHospIds = [fallbackHospId];
     }
 
     u.hospitalIds = uHospIds;
-    u.hospitalId = uHospIds[0] || 'hosp_central';
+    u.hospitalId = uHospIds[0] || fallbackHospId;
   });
 
   saveUsers(users);
@@ -3181,7 +3188,7 @@ app.get('/api/arkmeds/plans/:planId/equipments', async (req, res) => {
 // Habilitar ou Duplicar Plano do Arkmeds no CalibraCheck (Cria planilha pronta para bipagem e visualização)
 async function handleEnableOrDuplicateArkmedsPlan(req, res, forceDuplicate = false) {
   try {
-    const { planId, planTitle, hospitalId, customTitle, mode } = req.body || {};
+    const { planId, planTitle, hospitalId, customTitle, mode, localPlanId, removeMissing = true } = req.body || {};
     if (!planId) {
       return res.status(400).json({ success: false, message: 'ID do plano do Arkmeds é obrigatório.' });
     }
@@ -3211,9 +3218,10 @@ async function handleEnableOrDuplicateArkmedsPlan(req, res, forceDuplicate = fal
     const curYear = new Date().getFullYear();
     const baseTitle = customTitle || planTitle || `Plano Arkmeds: ${planId}`;
     let plan = null;
+    let syncStats = { addedCount: 0, removedCount: 0, keptCount: 0, addedItems: [], removedItems: [] };
 
     if (!shouldDuplicate) {
-      plan = existingSameArk[0] || null;
+      plan = (localPlanId ? hosp.plans.find(p => p.id === localPlanId) : null) || existingSameArk[0] || null;
     }
 
     if (!plan) {
@@ -3238,6 +3246,14 @@ async function handleEnableOrDuplicateArkmedsPlan(req, res, forceDuplicate = fal
         dataCheck: null
       }));
 
+      syncStats = {
+        addedCount: copiedEquipments.length,
+        removedCount: 0,
+        keptCount: 0,
+        addedItems: copiedEquipments,
+        removedItems: []
+      };
+
       plan = {
         id: uniqueId,
         arkmedsPlanId: String(planId),
@@ -3258,54 +3274,26 @@ async function handleEnableOrDuplicateArkmedsPlan(req, res, forceDuplicate = fal
       };
       hosp.plans.push(plan);
     } else {
-      // Atualiza lista de equipamentos preservando os já checados localmente (todas as modalidades!)
-      const checkedByKeys = new Map();
-      (plan.equipments || []).forEach(eq => {
-        const hasAnyCheck = Boolean(eq.checado || eq.check_calibracao || eq.check_preventiva || eq.check_seguranca || eq.check_externa);
-        if (hasAnyCheck) {
-          const keys = [eq.tag, eq.serie, eq.codigoBarras].filter(Boolean).map(k => String(k).trim().toLowerCase());
-          keys.forEach(k => checkedByKeys.set(k, eq));
-        }
+      const mergeRes = mergePlanEquipmentsWithArkmeds(plan.equipments || [], eqResult.equipments, {
+        removeMissing: removeMissing !== false,
+        idPrefix: plan.id
       });
-
-      plan.equipments = eqResult.equipments.map(newEq => {
-        const keys = [newEq.tag, newEq.serie, newEq.codigoBarras].filter(Boolean).map(k => String(k).trim().toLowerCase());
-        let existing = null;
-        for (const k of keys) {
-          if (checkedByKeys.has(k)) {
-            existing = checkedByKeys.get(k);
-            break;
-          }
-        }
-        if (existing) {
-          return {
-            ...newEq,
-            checado: Boolean(existing.checado),
-            check_calibracao: Boolean(existing.check_calibracao),
-            data_calibracao: existing.data_calibracao || null,
-            usuario_calibracao: existing.usuario_calibracao || null,
-            check_preventiva: Boolean(existing.check_preventiva),
-            data_preventiva: existing.data_preventiva || null,
-            usuario_preventiva: existing.usuario_preventiva || null,
-            check_seguranca: Boolean(existing.check_seguranca),
-            data_seguranca: existing.data_seguranca || null,
-            usuario_seguranca: existing.usuario_seguranca || null,
-            check_externa: Boolean(existing.check_externa),
-            data_externa: existing.data_externa || null,
-            usuario_externa: existing.usuario_externa || null,
-            motivo_externa: existing.motivo_externa || null,
-            setor_retirada: existing.setor_retirada || newEq.setor,
-            dataCheck: existing.dataCheck || null,
-            conferidoPor: existing.conferidoPor || existing.tecnico || existing.usuarioCheck || null,
-            tecnico: existing.tecnico || existing.usuarioCheck || null
-          };
-        }
-        return newEq;
-      });
-
-      plan.title = baseTitle;
+      plan.equipments = mergeRes.mergedEquipments;
+      plan.arkmedsPlanId = String(planId);
+      if (customTitle) {
+        plan.title = customTitle;
+      } else if (!plan.title) {
+        plan.title = baseTitle;
+      }
       plan.lastSyncedAt = new Date().toISOString();
       plan.lastUpdated = Date.now();
+      syncStats = {
+        addedCount: mergeRes.addedCount,
+        removedCount: mergeRes.removedCount,
+        keptCount: mergeRes.keptCount,
+        addedItems: mergeRes.addedItems,
+        removedItems: mergeRes.removedItems
+      };
     }
 
     // Ativa o plano como corrente no hospital para bipagem e visualização imediata da planilha
@@ -3321,11 +3309,16 @@ async function handleEnableOrDuplicateArkmedsPlan(req, res, forceDuplicate = fal
       plan,
       duplicated: shouldDuplicate,
       totalEquipments: plan.equipments.length,
+      addedCount: syncStats.addedCount,
+      removedCount: syncStats.removedCount,
+      keptCount: syncStats.keptCount,
+      addedItems: syncStats.addedItems.slice(0, 20).map(i => ({ tag: i.tag, equipamento: i.equipamento })),
+      removedItems: syncStats.removedItems.slice(0, 20).map(i => ({ tag: i.tag, equipamento: i.equipamento })),
       hospitalId: hosp.id,
       hospitalName: hosp.name,
       message: shouldDuplicate
         ? `Plano "${plan.title}" duplicado para o sistema com ${plan.equipments.length} aparelhos prontos para bipagem!`
-        : `Plano "${plan.title}" sincronizado com sucesso (${plan.equipments.length} aparelhos)!`
+        : `Plano "${plan.title}" espelhado 100% com o Arkmeds (+${syncStats.addedCount} novos, -${syncStats.removedCount} removidos, ${syncStats.keptCount} mantidos)!`
     });
   } catch (err) {
     console.error('[Arkmeds] Erro ao habilitar/duplicar plano:', err.message);
@@ -3335,6 +3328,71 @@ async function handleEnableOrDuplicateArkmedsPlan(req, res, forceDuplicate = fal
 
 app.post('/api/arkmeds/plans/enable', (req, res) => handleEnableOrDuplicateArkmedsPlan(req, res, false));
 app.post('/api/arkmeds/plans/duplicate', (req, res) => handleEnableOrDuplicateArkmedsPlan(req, res, true));
+
+// Sincroniza / espelha 100% qualquer plano local vinculado ao Arkmeds (entra novos e exclui removidos mantendo 100% dos bipes)
+app.post('/api/arkmeds/plans/sync-plan', async (req, res) => {
+  try {
+    const { hospitalId, localPlanId, arkmedsPlanId, removeMissing = true } = req.body || {};
+    const db = readDb();
+    const targetHospId = hospitalId || db.activeHospitalId || db.hospitals?.[0]?.id;
+    const hosp = (db.hospitals || []).find(h => h.id === targetHospId);
+
+    if (!hosp) {
+      return res.status(404).json({ success: false, message: 'Hospital não encontrado no CalibraCheck.' });
+    }
+
+    hosp.plans = hosp.plans || [];
+    const plan = (localPlanId ? hosp.plans.find(p => p.id === localPlanId) : null)
+      || (arkmedsPlanId ? hosp.plans.find(p => p.arkmedsPlanId === String(arkmedsPlanId)) : null)
+      || hosp.plans.find(p => p.id === hosp.activePlanId);
+
+    if (!plan) {
+      return res.status(404).json({ success: false, message: 'Plano local não encontrado para sincronização.' });
+    }
+
+    const targetArkId = arkmedsPlanId || plan.arkmedsPlanId;
+    if (!targetArkId) {
+      return res.status(400).json({ success: false, message: 'Este plano não está vinculado a nenhum plano do Arkmeds.' });
+    }
+
+    const eqResult = await fetchArkmedsPlanEquipments(targetArkId);
+    if (!eqResult.equipments || eqResult.equipments.length === 0) {
+      return res.status(404).json({ success: false, message: 'O Arkmeds retornou 0 equipamentos para este plano; sincronização abortada por segurança.' });
+    }
+
+    const mergeRes = mergePlanEquipmentsWithArkmeds(plan.equipments || [], eqResult.equipments, {
+      removeMissing: removeMissing !== false,
+      idPrefix: plan.id
+    });
+
+    plan.equipments = mergeRes.mergedEquipments;
+    plan.arkmedsPlanId = String(targetArkId);
+    plan.lastSyncedAt = new Date().toISOString();
+    plan.lastUpdated = Date.now();
+
+    if (hosp.activePlanId === plan.id) {
+      hosp.equipments = plan.equipments;
+    }
+    hosp.lastUpdated = Date.now();
+    db.lastUpdated = Date.now();
+    saveDb(db);
+
+    res.json({
+      success: true,
+      plan,
+      totalEquipments: plan.equipments.length,
+      addedCount: mergeRes.addedCount,
+      removedCount: mergeRes.removedCount,
+      keptCount: mergeRes.keptCount,
+      addedItems: mergeRes.addedItems.slice(0, 20).map(i => ({ tag: i.tag, equipamento: i.equipamento })),
+      removedItems: mergeRes.removedItems.slice(0, 20).map(i => ({ tag: i.tag, equipamento: i.equipamento })),
+      message: `Plano "${plan.title}" atualizado com Arkmeds: +${mergeRes.addedCount} adicionado(s), -${mergeRes.removedCount} removido(s), ${mergeRes.keptCount} mantido(s) (checks preservados).`
+    });
+  } catch (err) {
+    console.error('[Arkmeds] Erro ao sincronizar plano local:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
 
 // Comparação ao Vivo entre uma Planilha/Plano do Sistema e o Plano + O.S. do Arkmeds (SOMENTE LEITURA)
 app.post('/api/arkmeds/plans/compare-live', async (req, res) => {

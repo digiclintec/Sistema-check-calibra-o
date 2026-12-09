@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { parseEquipmentFile } from '../utils/fileEquipmentParser.js';
 import { detectEquipmentCategory } from '../utils/equipmentCategory.js';
+import { syncLocalPlanWithArkmeds } from '../utils/arkmedsPlanSync.js';
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -106,6 +107,29 @@ export default function MonthlyPlanningTab({
 
   // Clona qualquer plano local ativo dentro do sistema para uma nova planilha independente
   const [cloningLocalPlanId, setCloningLocalPlanId] = useState(null);
+  const [syncingArkPlanId, setSyncingArkPlanId] = useState(null);
+  const [planSyncToast, setPlanSyncToast] = useState(null);
+
+  const handleSyncLocalPlanWithArkmeds = async (plan) => {
+    if (!plan?.id || !plan?.arkmedsPlanId || syncingArkPlanId) return;
+    setSyncingArkPlanId(plan.id);
+    setPlanSyncToast(null);
+    try {
+      const data = await syncLocalPlanWithArkmeds({
+        hospitalId: activeHospitalId,
+        localPlanId: plan.id,
+        arkmedsPlanId: plan.arkmedsPlanId,
+        removeMissing: true
+      });
+      setPlanSyncToast({ type: 'success', text: data.message });
+      if (onRefreshData) await onRefreshData();
+      if (onSwitchPlan) onSwitchPlan(plan.id);
+    } catch (err) {
+      setPlanSyncToast({ type: 'error', text: err.message || 'Erro ao sincronizar plano com Arkmeds.' });
+    } finally {
+      setSyncingArkPlanId(null);
+    }
+  };
   const handleCloneLocalPlan = async (plan) => {
     if (!plan?.id) return;
     setCloningLocalPlanId(plan.id);
@@ -916,6 +940,23 @@ export default function MonthlyPlanningTab({
           </div>
 
           {/* Grid de Planos */}
+          {planSyncToast && (
+            <div className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${
+              planSyncToast.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                : 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300'
+            }`}>
+              <span>{planSyncToast.type === 'success' ? '✅ ' : '⚠️ '}{planSyncToast.text}</span>
+              <button
+                type="button"
+                onClick={() => setPlanSyncToast(null)}
+                className="opacity-70 hover:opacity-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {filteredPlans.length === 0 ? (
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-10 text-center flex flex-col items-center justify-center space-y-3 shadow-xs">
               <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
@@ -1164,6 +1205,19 @@ export default function MonthlyPlanningTab({
                               <Copy className="w-3.5 h-3.5" />
                               <span>{cloningLocalPlanId === plan.id ? 'Clonando...' : 'Clonar Planilha'}</span>
                             </button>
+
+                            {plan.arkmedsPlanId && (
+                              <button
+                                type="button"
+                                onClick={() => handleSyncLocalPlanWithArkmeds(plan)}
+                                disabled={syncingArkPlanId === plan.id}
+                                className="py-2 px-3 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/40 dark:hover:bg-teal-900/40 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800/80 rounded-xl text-xs font-bold transition flex items-center gap-1 disabled:opacity-50"
+                                title="Espelhar 100% com a lista ao vivo do Arkmeds (entra novos e remove excluídos, mantendo bipes)"
+                              >
+                                <RefreshCw className={`w-3.5 h-3.5 ${syncingArkPlanId === plan.id ? 'animate-spin' : ''}`} />
+                                <span>{syncingArkPlanId === plan.id ? 'Sincronizando...' : 'Atualizar Arkmeds'}</span>
+                              </button>
+                            )}
 
                             {onNavigateToLiveCompare && (
                               <button

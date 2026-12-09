@@ -64,6 +64,7 @@ import ConsultaAparelhoTab from './components/ConsultaAparelhoTab';
 import ClosePlanModal from './components/ClosePlanModal.jsx';
 import { standardizeBarcodeReading } from './utils/idecParser.js';
 import { addEquipmentToCart, addMultipleEquipmentsToCart, getCartSeries } from './utils/cartStorage';
+import { syncLocalPlanWithArkmeds } from './utils/arkmedsPlanSync';
 
 import { parseSpreadsheetFile, exportToExcel } from './utils/sheetParser';
 import { SAMPLE_EQUIPMENT } from './utils/sampleData';
@@ -506,6 +507,20 @@ export default function App() {
     }
   }, [availableHospitals, activeHospitalId]);
 
+  const [isSyncingArkPlan, setIsSyncingArkPlan] = useState(false);
+
+  const handleUserUpdated = useCallback((updatedUser) => {
+    if (!updatedUser) return;
+    setCurrentUser(prev => {
+      if (!prev || prev.id !== updatedUser.id) return prev;
+      const merged = { ...prev, ...updatedUser };
+      try {
+        localStorage.setItem(USER_KEY, JSON.stringify(merged));
+      } catch (e) { }
+      return merged;
+    });
+  }, []);
+
   // Load hospitals from server
   const loadHospitals = useCallback(async () => {
     if (!currentUser) return;
@@ -817,6 +832,27 @@ export default function App() {
       }
     } catch (err) {
       showToast('error', 'Falha na conexão ao reabrir planejamento.');
+    }
+  };
+
+  // Espelha 100% o plano local ativo com a lista atual do Arkmeds (novos e excluídos, preservando bipes)
+  const handleSyncActivePlanWithArkmeds = async (targetPlan = currentActivePlan) => {
+    if (!targetPlan?.id || !targetPlan?.arkmedsPlanId || isSyncingArkPlan) return;
+    setIsSyncingArkPlan(true);
+    try {
+      const data = await syncLocalPlanWithArkmeds({
+        hospitalId: activeHospitalId,
+        localPlanId: targetPlan.id,
+        arkmedsPlanId: targetPlan.arkmedsPlanId,
+        removeMissing: true
+      });
+      showToast('success', data.message || 'Plano espelhado com sucesso!');
+      await syncWithServer();
+      await loadMonthlyPlans(activeHospitalId);
+    } catch (err) {
+      showToast('error', err.message || 'Erro ao sincronizar plano com Arkmeds.');
+    } finally {
+      setIsSyncingArkPlan(false);
     }
   };
 
@@ -2729,6 +2765,9 @@ export default function App() {
                 setAuditInitialViewMode('arkmeds_live');
                 setActiveMainTab('auditoria');
               }}
+              activePlan={currentActivePlan}
+              onSyncWithArkmeds={handleSyncActivePlanWithArkmeds}
+              isSyncingArkmeds={isSyncingArkPlan}
             />
 
           </div>
@@ -2875,6 +2914,7 @@ export default function App() {
         activeHospitalId={activeHospitalId}
         onSwitchHospital={handleSwitchHospital}
         onRefreshHospitals={loadHospitals}
+        onUserUpdated={handleUserUpdated}
       />
 
       {/* Team Management & Work Audit Modal */}
@@ -2885,8 +2925,10 @@ export default function App() {
         equipments={equipments}
         hospitalName={activeHospital?.name || 'Hospital'}
         activeHospitalId={activeHospitalId}
-        hospitals={availableHospitals}
+        hospitals={hospitals}
         initialTab={teamModalInitialTab}
+        onRefreshHospitals={loadHospitals}
+        onUserUpdated={handleUserUpdated}
       />
 
       {/* PWA Android / iOS Install Modal */}
