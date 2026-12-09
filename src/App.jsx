@@ -1321,7 +1321,11 @@ export default function App() {
     if (!target) return;
 
     let targetMods = [];
-    if (targetModality === 'externa' || targetModality === 'manutencao_externa') {
+    if (Array.isArray(targetModality) && targetModality.length > 0) {
+      targetMods = targetModality;
+    } else if (targetModality === 'calibracao_only') {
+      targetMods = ['calibracao'];
+    } else if (targetModality === 'externa' || targetModality === 'manutencao_externa') {
       targetMods = ['externa'];
     } else if (serviceConfig?.executionMode === 'all_at_once' || targetModality === 'all' || targetModality === 'todos') {
       // Pacote Completo Fixado: Carimba todas as etapas configuradas juntas (Calibração + Preventiva + Seg. Elétrica)
@@ -1428,11 +1432,15 @@ export default function App() {
   // Toggle item check status disparado por clique manual na tela (tabelas e cards)
   // Requer senha simples de confirmação (1234) para evitar cliques acidentais
   const handleToggleCheck = async (id, targetModality = activeModality, forceState = null) => {
-    const mod = targetModality === 'geral' ? 'calibracao' : targetModality;
+    const mod = Array.isArray(targetModality)
+      ? targetModality
+      : (targetModality === 'geral' ? 'calibracao' : targetModality);
     const target = equipments.find(e => e.id === id || e.codigoBarras === id || (e.tag && e.tag === id));
     if (!target) return;
 
-    const currentChecked = isEquipmentChecked(target, mod);
+    const currentChecked = Array.isArray(mod)
+      ? mod.every(m => isEquipmentChecked(target, m))
+      : isEquipmentChecked(target, mod === 'calibracao_only' ? 'calibracao' : mod);
     const desiredState = forceState !== null ? Boolean(forceState) : !currentChecked;
 
     // Se já estiver pré-autorizado na sessão (últimos 15 min), executa direto sem bloquear

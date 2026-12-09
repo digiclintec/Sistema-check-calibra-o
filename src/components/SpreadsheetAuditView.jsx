@@ -178,6 +178,10 @@ export default function SpreadsheetAuditView({
     }
   };
 
+  const isExternaWithClosedCal = (it) => Boolean(
+    it?.isExterna && (it?.arkModalities?.calibracao?.arkStatus === 'fechada' || it?.effComparisonStatus === 'externa_fechada')
+  );
+
   // Índice ao vivo dos equipamentos da planilha atual para refletir bipagens instantaneamente na comparação
   const localEquipmentsById = useMemo(() => {
     const map = new Map();
@@ -244,8 +248,12 @@ export default function SpreadsheetAuditView({
       const effBipado = Boolean(modData.localChecked);
       const effOsStatus = modData.arkStatus || 'sem_os';
       let effComparisonStatus = 'pendente_ambos';
-      if (liveIsExterna || effOsStatus === 'externa') {
-        effComparisonStatus = (liveIsExterna && effOsStatus === 'externa') ? 'externa_confirmada' : (effOsStatus === 'externa' ? 'externa_no_arkmeds' : 'externa_sem_estado');
+      if (liveIsExterna) {
+        if (effOsStatus === 'externa') effComparisonStatus = 'externa_confirmada';
+        else if (effOsStatus === 'fechada') effComparisonStatus = 'externa_fechada';
+        else effComparisonStatus = 'externa_sem_estado';
+      } else if (effOsStatus === 'externa') {
+        effComparisonStatus = 'externa_no_arkmeds';
       } else if (effBipado && effOsStatus === 'fechada') effComparisonStatus = 'synced_done';
       else if (effBipado && effOsStatus !== 'fechada') effComparisonStatus = 'bipado_falta_os';
       else if (!effBipado && effOsStatus === 'fechada') effComparisonStatus = 'os_fechada_falta_bipar';
@@ -280,6 +288,7 @@ export default function SpreadsheetAuditView({
       osFechadas: liveEffectiveItems.filter(i => i.effOsStatus === 'fechada').length,
       osAbertas: liveEffectiveItems.filter(i => i.effOsStatus === 'aberta').length,
       externas: liveEffectiveItems.filter(i => i.isExterna || i.hasArkExternalState || i.effOsStatus === 'externa').length,
+      externasFechadas: liveEffectiveItems.filter(isExternaWithClosedCal).length,
       syncedDone: liveEffectiveItems.filter(i => i.effComparisonStatus === 'synced_done').length,
       bipadoFaltaOs: liveEffectiveItems.filter(i => i.effComparisonStatus === 'bipado_falta_os').length,
       osFechadaFaltaBipar: liveEffectiveItems.filter(i => i.effComparisonStatus === 'os_fechada_falta_bipar').length,
@@ -1233,9 +1242,25 @@ export default function SpreadsheetAuditView({
                     <option value="os_fechada_falta_bipar">🔵 O.S. Fechada • Falta Bipar ({liveEffectiveSummary.osFechadaFaltaBipar})</option>
                     <option value="os_aberta_pendente">🔓 O.S. Aberta ({liveEffectiveSummary.osAbertaPendente})</option>
                     <option value="externas">🟣 Manutenção Externa ({liveEffectiveSummary.externas || 0})</option>
+                    <option value="externa_fechada">🔄 Externas c/ Calibração Fechada ({liveEffectiveSummary.externasFechadas || 0})</option>
                     <option value="pendente_ambos">⏳ Pendente nos Dois ({liveEffectiveSummary.pendenteAmbos})</option>
                   </select>
                 </div>
+
+                {(liveEffectiveSummary.externasFechadas || 0) > 0 && (
+                  <div className="p-3 rounded-2xl bg-fuchsia-500/10 border border-fuchsia-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="text-xs text-on-surface">
+                      🟣 <strong className="font-extrabold">{liveEffectiveSummary.externasFechadas} equipamento(s) em Manutenção Externa</strong> já constam com O.S. de Calibração fechada no Arkmeds. Você pode converter para Calibrado direto na planilha.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setLiveFilter(liveFilter === 'externa_fechada' ? 'ALL' : 'externa_fechada')}
+                      className="px-3 py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-xs font-bold shrink-0 transition"
+                    >
+                      {liveFilter === 'externa_fechada' ? 'Mostrar Todos' : 'Filtrar para Converter'}
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -1267,6 +1292,7 @@ export default function SpreadsheetAuditView({
                       .filter(it => {
                         if (liveFilter === 'ALL') return true;
                         if (liveFilter === 'externas') return Boolean(it.isExterna || it.hasArkExternalState);
+                        if (liveFilter === 'externa_fechada') return isExternaWithClosedCal(it);
                         return it.effComparisonStatus === liveFilter;
                       })
                       .filter(it => {
@@ -1481,6 +1507,26 @@ export default function SpreadsheetAuditView({
 
                             <td className="py-2.5 px-3 text-right whitespace-nowrap">
                               <div className="inline-flex items-center gap-1.5">
+                                {isExternaWithClosedCal(it) && onToggleCheck && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const closedMods = ['calibracao', 'preventiva', 'seguranca'].filter(
+                                        m => it.arkModalities?.[m]?.arkStatus === 'fechada'
+                                      );
+                                      await onToggleCheck(
+                                        it.equipmentId,
+                                        closedMods.length > 0 ? closedMods : 'calibracao_only',
+                                        true
+                                      );
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white border border-emerald-400/40 text-[10px] font-extrabold transition shadow-xs inline-flex items-center gap-1"
+                                    title="A O.S. de calibração já consta fechada no Arkmeds: remove de Manutenção Externa e marca como Calibrado na planilha"
+                                  >
+                                    <RefreshCw className="w-3 h-3" />
+                                    <span>Converter p/ Calibrado</span>
+                                  </button>
+                                )}
                                 {!it.effBipado && !it.isExterna && onToggleCheck && (
                                   <button
                                     type="button"
