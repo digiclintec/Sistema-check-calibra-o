@@ -83,14 +83,14 @@ export default function HeroBanner({
             <div>
               <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap mb-0.5">
                 <h4 className="font-headline font-extrabold text-sm sm:text-base text-on-surface">
-                  Copiar Plano Ativo do Arkmeds
+                  Ativar Plano do Arkmeds
                 </h4>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-success-container text-on-success-container">
                   Mais Fácil • 1 Clique
                 </span>
               </div>
               <p className="text-xs text-on-surface-variant">
-                Não precisa montar planilha! Escolha um plano já ativo no Arkmeds{arkmedsPlanCount > 0 ? ` (${arkmedsPlanCount} disponíveis)` : ''}, veja os aparelhos e duplique direto para bipagem.
+                Não precisa montar planilha! Escolha um plano do Arkmeds{arkmedsPlanCount > 0 ? ` (${arkmedsPlanCount} disponíveis)` : ''}, clique em Ativar Plano para copiar direto para a planilha e manter tudo sincronizado.
               </p>
             </div>
           </div>
@@ -99,7 +99,7 @@ export default function HeroBanner({
             type="button"
             className="w-full sm:w-auto py-2.5 px-5 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white border border-cyan-400/50 text-xs font-extrabold shadow-md transition active:scale-95 shrink-0 flex items-center justify-center gap-2"
           >
-            <span>Escolher Plano Arkmeds</span>
+            <span>Ativar Plano do Arkmeds</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

@@ -165,13 +165,14 @@ export default function MonthlyPlanningTab({
   const [pendingActivation, setPendingActivation] = useState(null);
   const [isConfirmingActivation, setIsConfirmingActivation] = useState(false);
 
-  const openActivationModal = ({ type, plan, mode = 'duplicate', afterAction = 'conferencia' }) => {
+  const openActivationModal = ({ type, plan, mode = 'sync', afterAction = 'conferencia', localPlanId = null }) => {
     if (!plan) return;
     setPendingActivation({
       type,
       plan,
       mode,
       afterAction,
+      localPlanId,
       config: normalizeServiceConfig(plan?.serviceConfig, serviceConfig)
     });
   };
@@ -342,8 +343,8 @@ export default function MonthlyPlanningTab({
     }
   };
 
-  // Duplica ou sincroniza um plano ativo do Arkmeds criando uma planilha pronta para bipagem
-  const handleEnableArkmedsPlan = async (plan, mode = 'sync', afterAction = 'conferencia', serviceConfigOverride = null) => {
+  // Habilita/ativa um plano ativo do Arkmeds na planilha e mantém sincronizado com o Arkmeds
+  const handleEnableArkmedsPlan = async (plan, mode = 'sync', afterAction = 'conferencia', serviceConfigOverride = null, localPlanId = null) => {
     if (!plan || !plan.id) return;
     setEnablingPlanId(plan.id);
     try {
@@ -356,13 +357,14 @@ export default function MonthlyPlanningTab({
           planTitle: plan.title,
           hospitalId: activeHospitalId,
           mode,
+          ...(localPlanId ? { localPlanId } : {}),
           ...(serviceConfigOverride ? { serviceConfig: serviceConfigOverride } : {})
         })
       });
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        alert(data.message || 'Falha ao importar/duplicar plano do Arkmeds.');
+        alert(data.message || 'Falha ao ativar plano do Arkmeds.');
         return;
       }
 
@@ -382,7 +384,7 @@ export default function MonthlyPlanningTab({
         onNavigateToConferencia();
       }
     } catch (err) {
-      alert('Erro ao duplicar plano do Arkmeds: ' + err.message);
+      alert('Erro ao ativar plano do Arkmeds: ' + err.message);
     } finally {
       setEnablingPlanId(null);
     }
@@ -392,7 +394,7 @@ export default function MonthlyPlanningTab({
     if (!pendingActivation || isConfirmingActivation) return;
     setIsConfirmingActivation(true);
     try {
-      const { type, plan, mode, afterAction, config } = pendingActivation;
+      const { type, plan, mode, afterAction, config, localPlanId } = pendingActivation;
       if (type === 'local_switch') {
         setPendingActivation(null);
         if (onSwitchPlan) await onSwitchPlan(plan.id, config);
@@ -406,7 +408,7 @@ export default function MonthlyPlanningTab({
         await handleCloneLocalPlan(plan, config);
       } else if (type === 'arkmeds') {
         setPendingActivation(null);
-        await handleEnableArkmedsPlan(plan, mode, afterAction, config);
+        await handleEnableArkmedsPlan(plan, mode || 'sync', afterAction, config, localPlanId || null);
       }
     } finally {
       setIsConfirmingActivation(false);
@@ -754,10 +756,10 @@ export default function MonthlyPlanningTab({
                 loadArkmedsPlans(true);
               }}
               className="py-2.5 sm:py-3 px-4 sm:px-5 bg-gradient-to-r from-cyan-600 via-teal-600 to-emerald-600 hover:from-cyan-500 hover:via-teal-500 hover:to-emerald-500 text-white border border-cyan-300/40 rounded-2xl text-xs sm:text-sm font-extrabold shadow-lg shadow-cyan-900/25 transition active:scale-95 flex items-center gap-1.5"
-              title="Escolher um plano ativo do Arkmeds, ver os aparelhos e duplicar para bipagem"
+              title="Escolher um plano ativo do Arkmeds para ativar na planilha e bipar os aparelhos"
             >
-              <Copy className="w-4 h-4 text-white" />
-              <span>Copiar Plano do Arkmeds</span>
+              <Zap className="w-4 h-4 text-amber-300 fill-amber-300" />
+              <span>Ativar Plano do Arkmeds</span>
             </button>
 
             {onOpenAddEquipment && (
@@ -1386,7 +1388,7 @@ export default function MonthlyPlanningTab({
                   Planos Mensais Sincronizados do Arkmeds
                 </h3>
                 <p className="text-xs sm:text-sm text-purple-200/90 mt-1 max-w-2xl">
-                  Selecione o plano de manutenção mensal (ex: <strong>Março - HGLB</strong>) e clique em <strong>Habilitar Plano</strong> para carregar todos os aparelhos programados para checagem e conferência imediata no CalibraCheck.
+                  Selecione o plano desejado e clique em <strong>Ativar Plano</strong> para copiar todos os aparelhos para a planilha, bipar em campo e manter a lista sincronizada com o Arkmeds.
                 </p>
               </div>
 
@@ -1616,12 +1618,12 @@ export default function MonthlyPlanningTab({
                             ) : localPlan ? (
                               <span className="font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1">
                                 <Layers className="w-3.5 h-3.5" />
-                                Já Duplicado ({localPlan.equipments?.length || 0} aparelhos)
+                                Disponível na Planilha ({localPlan.equipments?.length || 0} aparelhos)
                               </span>
                             ) : (
-                              <span className="font-bold text-purple-600 dark:text-purple-300 flex items-center gap-1">
+                              <span className="font-bold text-cyan-600 dark:text-cyan-300 flex items-center gap-1">
                                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                                Pronto para duplicar para bipagem
+                                Pronto para ativar e sincronizar na planilha
                               </span>
                             )}
                           </div>
@@ -1645,13 +1647,19 @@ export default function MonthlyPlanningTab({
                                   if (isCurrentlyActive) {
                                     if (onNavigateToConferencia) onNavigateToConferencia();
                                   } else {
-                                    openActivationModal({ type: 'local_switch', plan: localPlan, afterAction: 'conferencia' });
+                                    openActivationModal({
+                                      type: 'arkmeds',
+                                      plan,
+                                      mode: 'sync',
+                                      localPlanId: localPlan.id,
+                                      afterAction: 'conferencia'
+                                    });
                                   }
                                 }}
-                                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-sm active:scale-95"
+                                className="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow-sm active:scale-95"
                               >
                                 <Zap className="w-3.5 h-3.5" />
-                                <span>{isCurrentlyActive ? 'Bipar Agora' : 'Ativar Bipagem'}</span>
+                                <span>{isCurrentlyActive ? 'Bipar Agora' : 'Ativar Plano'}</span>
                               </button>
 
                               {onNavigateToAuditoria && (
@@ -1671,12 +1679,12 @@ export default function MonthlyPlanningTab({
                           ) : (
                             <button
                               type="button"
-                              onClick={() => openActivationModal({ type: 'arkmeds', plan, mode: 'duplicate', afterAction: 'conferencia' })}
+                              onClick={() => openActivationModal({ type: 'arkmeds', plan, mode: 'sync', afterAction: 'conferencia' })}
                               disabled={isEnabling}
-                              className="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 disabled:opacity-50 text-white transition flex items-center gap-1.5 shadow-md shadow-purple-500/20 active:scale-95"
+                              className="px-4 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 disabled:opacity-50 text-white border border-cyan-400/40 transition flex items-center gap-1.5 shadow-md active:scale-95"
                             >
-                              {isEnabling ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Copy className="w-3.5 h-3.5 text-amber-300" />}
-                              <span>{isEnabling ? 'Duplicando...' : 'Duplicar Plano p/ Bipagem'}</span>
+                              {isEnabling ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />}
+                              <span>{isEnabling ? 'Ativando Plano...' : 'Ativar Plano'}</span>
                             </button>
                           )}
                         </div>
@@ -1798,18 +1806,18 @@ export default function MonthlyPlanningTab({
                           ) : localPlan ? (
                             <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1">
                               <Layers className="w-3.5 h-3.5 text-blue-500" />
-                              Já Duplicado ({localPlan.equipments?.length || 0} aparelhos)
+                              Sincronizado na Planilha ({localPlan.equipments?.length || 0} aparelhos)
                             </span>
                           ) : (
-                            <span className="text-[11px] font-black text-purple-600 dark:text-purple-300 flex items-center gap-1">
+                            <span className="text-[11px] font-black text-cyan-600 dark:text-cyan-300 flex items-center gap-1">
                               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                              Novo no Arkmeds • Pronto para duplicar
+                              Novo no Arkmeds • Pronto para ativar
                             </span>
                           )}
                         </div>
                       </div>
 
-                      {/* BOTÕES DE AÇÃO: VER APARELHOS, DUPLICAR P/ BIPAGEM E VER PLANILHA */}
+                      {/* BOTÕES DE AÇÃO: VER APARELHOS, ATIVAR PLANO E VER PLANILHA */}
                       <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] font-mono text-slate-400">
@@ -1819,7 +1827,7 @@ export default function MonthlyPlanningTab({
                             type="button"
                             onClick={() => handlePreviewArkmedsPlan(plan)}
                             className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition flex items-center gap-1 active:scale-95"
-                            title="Ver todos os aparelhos dentro deste plano do Arkmeds antes de duplicar"
+                            title="Ver todos os aparelhos dentro deste plano do Arkmeds antes de ativar"
                           >
                             <Eye className="w-3.5 h-3.5 text-cyan-500" />
                             <span>Ver Aparelhos</span>
@@ -1835,13 +1843,19 @@ export default function MonthlyPlanningTab({
                                   if (isCurrentlyActive) {
                                     if (onNavigateToConferencia) onNavigateToConferencia();
                                   } else {
-                                    openActivationModal({ type: 'local_switch', plan: localPlan, afterAction: 'conferencia' });
+                                    openActivationModal({
+                                      type: 'arkmeds',
+                                      plan,
+                                      mode: 'sync',
+                                      localPlanId: localPlan.id,
+                                      afterAction: 'conferencia'
+                                    });
                                   }
                                 }}
-                                className="flex-1 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
+                                className="flex-1 px-3 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
                               >
                                 <Zap className="w-3.5 h-3.5" />
-                                <span>{isCurrentlyActive ? 'Bipar Agora' : 'Ativar Bipagem'}</span>
+                                <span>{isCurrentlyActive ? 'Bipar Agora' : 'Ativar Plano'}</span>
                               </button>
 
                               {onNavigateToAuditoria && (
@@ -1861,29 +1875,29 @@ export default function MonthlyPlanningTab({
 
                               <button
                                 type="button"
-                                onClick={() => openActivationModal({ type: 'arkmeds', plan, mode: 'duplicate', afterAction: 'conferencia' })}
-                                disabled={isEnabling}
-                                className="px-2.5 py-2 rounded-xl text-xs font-bold bg-purple-600/15 hover:bg-purple-600/25 text-purple-600 dark:text-purple-300 border border-purple-500/30 transition flex items-center gap-1 active:scale-95 disabled:opacity-50"
-                                title="Criar uma nova cópia duplicada deste plano escolhendo o modo"
+                                onClick={() => handleSyncLocalPlanWithArkmeds(localPlan)}
+                                disabled={syncingArkPlanId === localPlan.id}
+                                className="px-2.5 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white border border-cyan-400/40 transition flex items-center gap-1 active:scale-95 disabled:opacity-50"
+                                title="Atualizar lista de aparelhos deste plano para ficar 100% igual ao Arkmeds"
                               >
-                                <Copy className="w-3.5 h-3.5" />
-                                <span>Duplicar Cópia</span>
+                                <RefreshCw className={`w-3.5 h-3.5 ${syncingArkPlanId === localPlan.id ? 'animate-spin' : ''}`} />
+                                <span>{syncingArkPlanId === localPlan.id ? 'Sincronizando...' : 'Sincronizar Arkmeds'}</span>
                               </button>
                             </>
                           ) : (
                             <button
                               type="button"
-                              onClick={() => openActivationModal({ type: 'arkmeds', plan, mode: 'duplicate', afterAction: 'conferencia' })}
+                              onClick={() => openActivationModal({ type: 'arkmeds', plan, mode: 'sync', afterAction: 'conferencia' })}
                               disabled={isEnabling}
-                              className="w-full px-3.5 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 disabled:opacity-50 text-white transition flex items-center justify-center gap-1.5 shadow-md shadow-purple-500/20 active:scale-95"
-                              title="Duplica este plano do Arkmeds para o sistema escolhendo modo carrinho e bipe"
+                              className="w-full px-3.5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 disabled:opacity-50 text-white border border-cyan-400/40 transition flex items-center justify-center gap-1.5 shadow-md active:scale-95"
+                              title="Ativa este plano do Arkmeds copiando para a planilha e mantendo sincronizado para bipagem"
                             >
                               {isEnabling ? (
                                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                               ) : (
-                                <Copy className="w-3.5 h-3.5 text-amber-300" />
+                                <Zap className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
                               )}
-                              <span>{isEnabling ? 'Duplicando Planilha...' : 'Duplicar Plano p/ Bipagem'}</span>
+                              <span>{isEnabling ? 'Ativando Plano...' : 'Ativar Plano'}</span>
                             </button>
                           )}
                         </div>
@@ -2694,29 +2708,29 @@ export default function MonthlyPlanningTab({
                   <button
                     type="button"
                     disabled={isLoadingPreview || previewArkEquipments.length === 0 || enablingPlanId === previewArkPlan.id}
-                    onClick={() => openActivationModal({ type: 'arkmeds', plan: previewArkPlan, mode: 'duplicate', afterAction: 'auditoria' })}
+                    onClick={() => openActivationModal({ type: 'arkmeds', plan: previewArkPlan, mode: 'sync', afterAction: 'auditoria' })}
                     className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold bg-surface-container-high border border-primary/40 text-on-surface hover:bg-primary-container transition flex items-center justify-center gap-1.5 disabled:opacity-50"
                   >
                     <FileSpreadsheet className="w-4 h-4 text-primary" />
-                    <span>Duplicar e Ver Planilha</span>
+                    <span>Ativar e Ver Planilha</span>
                   </button>
                 )}
 
                 <button
                   type="button"
                   disabled={isLoadingPreview || previewArkEquipments.length === 0 || enablingPlanId === previewArkPlan.id}
-                  onClick={() => openActivationModal({ type: 'arkmeds', plan: previewArkPlan, mode: 'duplicate', afterAction: 'conferencia' })}
-                  className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl text-xs sm:text-sm font-black bg-primary hover:opacity-90 text-on-primary shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
+                  onClick={() => openActivationModal({ type: 'arkmeds', plan: previewArkPlan, mode: 'sync', afterAction: 'conferencia' })}
+                  className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl text-xs sm:text-sm font-black bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white border border-cyan-400/40 shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   {enablingPlanId === previewArkPlan.id ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />
                   ) : (
-                    <Copy className="w-4 h-4" />
+                    <Zap className="w-4 h-4 text-amber-300 fill-amber-300" />
                   )}
                   <span>
                     {enablingPlanId === previewArkPlan.id
-                      ? 'Duplicando Plano...'
-                      : `Duplicar Plano (${previewArkEquipments.length}) p/ Bipagem`}
+                      ? 'Ativando Plano...'
+                      : `Ativar Plano (${previewArkEquipments.length})`}
                   </span>
                 </button>
               </div>
@@ -2790,7 +2804,7 @@ export default function MonthlyPlanningTab({
                 )}
                 <span>
                   {pendingActivation.type === 'arkmeds'
-                    ? 'Duplicar e Ativar Plano'
+                    ? 'Ativar Plano e Sincronizar'
                     : pendingActivation.type === 'local_clone'
                     ? 'Clonar e Ativar Plano'
                     : 'Confirmar e Ativar Plano'}

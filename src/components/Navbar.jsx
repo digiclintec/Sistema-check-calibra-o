@@ -181,8 +181,8 @@ export default function Navbar({
             </option>
           ))}
           <option disabled className="bg-slate-200 dark:bg-slate-800 text-slate-500">──────────</option>
-          <option value="__ARKMEDS_PLANS__" className="bg-white dark:bg-slate-900 text-purple-600 dark:text-purple-400 font-bold">
-            Copiar Plano Ativo do Arkmeds...
+          <option value="__ARKMEDS_PLANS__" className="bg-white dark:bg-slate-900 text-cyan-700 dark:text-cyan-300 font-bold">
+            Ativar Plano do Arkmeds...
           </option>
           <option value="__MANAGE_PLANS__" className="bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 font-bold">
             Gerenciar Todos os Planos...
