@@ -397,7 +397,8 @@ export default function App() {
     }
   };
 
-  const handleSaveServiceConfig = async (newConfig) => {
+  const syncLocalServiceConfigState = useCallback((newConfig) => {
+    if (!newConfig) return;
     setServiceConfig(newConfig);
 
     // Garante que a frente de trabalho ativa acompanhe os serviços habilitados (ex: ao deixar Só Calibração)
@@ -423,14 +424,26 @@ export default function App() {
 
     try {
       localStorage.setItem(`calibracheck_service_config_${activeHospitalId}`, JSON.stringify(newConfig));
+    } catch (e) { }
+  }, [activeHospitalId, activeModality]);
+
+  const handleSaveServiceConfig = async (newConfig) => {
+    syncLocalServiceConfigState(newConfig);
+
+    try {
       await fetch('/api/service-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hospitalId: activeHospitalId, serviceConfig: newConfig })
+        body: JSON.stringify({
+          hospitalId: activeHospitalId,
+          planId: activePlanId,
+          serviceConfig: newConfig
+        })
       });
+      loadMonthlyPlans(activeHospitalId);
     } catch (e) { }
-    const carrinhoLabel = newConfig.enableCarrinhoDevolucao ? ' • 📦 Carrinho de Devolução Ativo' : '';
-    showToast('success', `Opções atualizadas: ${newConfig.executionMode === 'all_at_once' ? '⚡ Bipar Tudo de Uma Vez' : '🎯 Bipar Separado'}${carrinhoLabel}`);
+    const carrinhoLabel = newConfig.enableCarrinhoDevolucao ? ' • 📦 Carrinho de Devolução Ativo' : ' • 🚫 Sem Carrinho';
+    showToast('success', `Opções atualizadas: ${newConfig.executionMode === 'all_at_once' ? '⚡ Bipe Conjunto (Tudo de Uma Vez)' : '🎯 Bipes Separados'}${carrinhoLabel}`);
   };
 
   // Se o módulo de devolução for desativado e o técnico estava nessa aba, volta para conferência
@@ -569,14 +582,15 @@ export default function App() {
   }, [loadMonthlyPlans, activeHospitalId]);
 
   // Switch active monthly plan (ação local e independente deste técnico)
-  const handleSwitchPlan = async (planId) => {
+  const handleSwitchPlan = async (planId, serviceConfigOverride = null) => {
     try {
       const res = await fetch('/api/plans/switch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hospitalId: activeHospitalId,
-          planId
+          planId,
+          ...(serviceConfigOverride ? { serviceConfig: serviceConfigOverride } : {})
         })
       });
       const data = await res.json();
@@ -591,8 +605,15 @@ export default function App() {
         } catch (e) { }
         setEquipments(data.equipments || []);
         if (data.activeSheetName) setActiveSheetName(data.activeSheetName);
+        const appliedConfig = data.serviceConfig || serviceConfigOverride;
+        if (appliedConfig) {
+          syncLocalServiceConfigState(appliedConfig);
+        }
         setActiveMainTab('conferencia');
-        showToast('success', `Planilha "${data.planTitle || planId}" ativada para o seu perfil!`);
+        const modeInfo = appliedConfig
+          ? ` (${appliedConfig.executionMode === 'all_at_once' ? '⚡ Conjunto' : '🎯 Separado'} • ${appliedConfig.enableCarrinhoDevolucao ? '🚚 Com Carrinho' : '🚫 Sem Carrinho'})`
+          : '';
+        showToast('success', `Planilha "${data.planTitle || data.activePlan?.title || planId}" ativada${modeInfo}!`);
         loadMonthlyPlans(activeHospitalId);
       } else {
         showToast('error', data.message || 'Erro ao alternar planilha.');
@@ -620,6 +641,7 @@ export default function App() {
           googleSheetUrl: planData.googleSheetUrl,
           fileName: planData.fileName,
           equipments: planData.equipments || [],
+          serviceConfig: planData.serviceConfig,
           userEmail: currentUser?.email,
           userName: currentUser?.name
         })
@@ -629,6 +651,9 @@ export default function App() {
         setActivePlanId(data.plan.id);
         setEquipments(data.plan.equipments || []);
         setActiveSheetName(data.plan.title);
+        if (data.serviceConfig) {
+          syncLocalServiceConfigState(data.serviceConfig);
+        }
         setActiveMainTab('conferencia');
         showToast('success', `Plano "${data.plan.title}" criado com ${data.plan.equipments?.length || 0} equipamentos!`);
         loadMonthlyPlans(activeHospitalId);
@@ -654,6 +679,9 @@ export default function App() {
       });
       const data = await res.json();
       if (data.success) {
+        if (planData.planId === activePlanId && (data.serviceConfig || planData.serviceConfig)) {
+          syncLocalServiceConfigState(data.serviceConfig || planData.serviceConfig);
+        }
         showToast('success', 'Plano atualizado com sucesso!');
         loadMonthlyPlans(activeHospitalId);
         loadHospitals();
@@ -2547,6 +2575,7 @@ export default function App() {
             activeHospitalId={activeHospital?.id}
             hospitalUnitTag={activeHospital?.arkmedsUnitTag || ''}
             isMaster={isMaster}
+            serviceConfig={serviceConfig}
             onRefreshData={syncWithServer}
             onNavigateToConferencia={() => {
               setPlanningInitialSubTab('planos');

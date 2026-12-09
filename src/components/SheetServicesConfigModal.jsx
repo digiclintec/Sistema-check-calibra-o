@@ -19,6 +19,7 @@ import {
   KeyRound,
   RotateCcw
 } from 'lucide-react';
+import { applyExecutionMode, togglePlanService } from '../utils/serviceConfig';
 
 export default function SheetServicesConfigModal({
   isOpen,
@@ -48,37 +49,39 @@ export default function SheetServicesConfigModal({
 
   if (!isOpen) return null;
 
+  const getCurrentDraft = () => ({
+    enableCalibracao,
+    enablePreventiva,
+    enableSeguranca,
+    executionMode,
+    enableCarrinhoDevolucao
+  });
+
+  const applyDraft = (next) => {
+    setEnableCalibracao(next.enableCalibracao);
+    setEnablePreventiva(next.enablePreventiva);
+    setEnableSeguranca(next.enableSeguranca);
+    setExecutionMode(next.executionMode);
+    setEnableCarrinhoDevolucao(Boolean(next.enableCarrinhoDevolucao));
+  };
+
   // Alterna serviço garantindo pelo menos 1 ativo; se restar só 1 (ex: só Calibração), muda automaticamente para "Separado um por um"
   const toggleService = (key) => {
-    const next = {
-      calibracao: key === 'calibracao' ? !enableCalibracao : enableCalibracao,
-      preventiva: key === 'preventiva' ? !enablePreventiva : enablePreventiva,
-      seguranca: key === 'seguranca' ? !enableSeguranca : enableSeguranca
-    };
-    const nextCount = [next.calibracao, next.preventiva, next.seguranca].filter(Boolean).length;
-    if (nextCount === 0) return;
-
-    setEnableCalibracao(next.calibracao);
-    setEnablePreventiva(next.preventiva);
-    setEnableSeguranca(next.seguranca);
-
-    if (nextCount === 1) {
-      setExecutionMode('separated');
-    }
+    applyDraft(togglePlanService(getCurrentDraft(), key));
   };
 
   const handleSetOnlyCalibracao = () => {
-    setEnableCalibracao(true);
-    setEnablePreventiva(false);
-    setEnableSeguranca(false);
-    setExecutionMode('separated');
+    applyDraft({
+      ...getCurrentDraft(),
+      enableCalibracao: true,
+      enablePreventiva: false,
+      enableSeguranca: false,
+      executionMode: 'separated'
+    });
   };
 
   const handleSelectAllAtOnce = () => {
-    setEnableCalibracao(true);
-    setEnablePreventiva(true);
-    setEnableSeguranca(true);
-    setExecutionMode('all_at_once');
+    applyDraft(applyExecutionMode(getCurrentDraft(), 'all_at_once'));
   };
 
   const activeCount = [enableCalibracao, enablePreventiva, enableSeguranca].filter(Boolean).length;

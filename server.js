@@ -8,6 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 import { parseWorkbookBuffer, parseCsvText } from './src/utils/sheetParser.js';
+import { DEFAULT_SERVICE_CONFIG, normalizeServiceConfig } from './src/utils/serviceConfig.js';
 import { PDFParse } from 'pdf-parse';
 import { 
   checkArkmedsStatus, 
@@ -912,6 +913,7 @@ app.get('/api/plans', (req, res) => {
       aVencer,
       emDia,
       equipments: eqs,
+      serviceConfig: p.serviceConfig || hospital.serviceConfig || DEFAULT_SERVICE_CONFIG,
       createdAt: p.createdAt,
       lastUpdated: p.lastUpdated
     };
@@ -928,7 +930,7 @@ app.get('/api/plans', (req, res) => {
 
 // Switch active monthly plan
 app.post('/api/plans/switch', (req, res) => {
-  const { hospitalId, planId } = req.body || {};
+  const { hospitalId, planId, serviceConfig } = req.body || {};
   const db = readDb();
   const targetId = hospitalId || db.activeHospitalId || db.hospitals?.[0]?.id;
   const hospIdx = (db.hospitals || []).findIndex(h => h.id === targetId);
@@ -943,8 +945,19 @@ app.post('/api/plans/switch', (req, res) => {
     return res.status(404).json({ success: false, message: 'Planejamento não encontrado.' });
   }
 
+  // Se foi passada uma escolha de modo (carrinho / bipe conjunto vs separado) na ativação, salva no plano e sincroniza
+  if (serviceConfig && typeof serviceConfig === 'object') {
+    plan.serviceConfig = normalizeServiceConfig(serviceConfig, plan.serviceConfig || hospital.serviceConfig);
+  } else if (!plan.serviceConfig) {
+    plan.serviceConfig = normalizeServiceConfig(hospital.serviceConfig);
+  }
+
+  hospital.serviceConfig = plan.serviceConfig;
   // Registra o plano de referência para o usuário sem disparar gatilho destrutivo para outros técnicos
   hospital.activePlanId = planId;
+  hospital.lastUpdated = Date.now();
+  plan.lastUpdated = Date.now();
+  db.lastUpdated = Date.now();
   saveDb(db);
 
   res.json({
@@ -953,13 +966,14 @@ app.post('/api/plans/switch', (req, res) => {
     activePlanId: planId,
     activePlan: plan,
     equipments: plan.equipments || [],
+    serviceConfig: plan.serviceConfig,
     activeSheetName: plan.fileName || plan.title || hospital.activeSheetName
   });
 });
 
 // Create new monthly/annual plan (suporta plano em branco e manual)
 app.post('/api/plans/create', (req, res) => {
-  const { hospitalId, title, mes, fileName, equipments, tipo, ano, dataInicio, dataFim, descricao, googleSheetUrl } = req.body || {};
+  const { hospitalId, title, mes, fileName, equipments, tipo, ano, dataInicio, dataFim, descricao, googleSheetUrl, serviceConfig } = req.body || {};
   const db = readDb();
   const targetId = hospitalId || db.activeHospitalId || db.hospitals?.[0]?.id;
   const hospIdx = (db.hospitals || []).findIndex(h => h.id === targetId);
@@ -974,6 +988,7 @@ app.post('/api/plans/create', (req, res) => {
   const newPlanId = 'plan_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
   const detectedAno = String(ano || (mes && mes.match(/\d{4}/) ? mes.match(/\d{4}/)[0] : new Date().getFullYear())).trim();
   const cleanSheetUrl = String(googleSheetUrl || '').trim();
+  const normalizedConfig = normalizeServiceConfig(serviceConfig, hospital.serviceConfig);
   
   const newPlan = {
     id: newPlanId,
@@ -987,6 +1002,7 @@ app.post('/api/plans/create', (req, res) => {
     googleSheetUrl: cleanSheetUrl,
     fileName: String(fileName || '').trim(),
     equipments: Array.isArray(equipments) ? equipments : [],
+    serviceConfig: normalizedConfig,
     createdAt: new Date().toISOString(),
     lastUpdated: Date.now()
   };
@@ -994,6 +1010,7 @@ app.post('/api/plans/create', (req, res) => {
   hospital.plans.push(newPlan);
   hospital.activePlanId = newPlanId;
   hospital.equipments = newPlan.equipments;
+  hospital.serviceConfig = normalizedConfig;
   hospital.activeSheetName = newPlan.fileName || newPlan.title;
   if (cleanSheetUrl) hospital.googleSheetUrl = cleanSheetUrl;
   hospital.lastUpdated = Date.now();
@@ -1006,13 +1023,14 @@ app.post('/api/plans/create', (req, res) => {
     plan: newPlan,
     activePlanId: newPlanId,
     equipments: newPlan.equipments,
+    serviceConfig: normalizedConfig,
     activeSheetName: hospital.activeSheetName
   });
 });
 
 // Update an existing plan metadata
 app.post('/api/plans/update', (req, res) => {
-  const { hospitalId, planId, title, mes, ano, tipo, dataInicio, dataFim, descricao } = req.body || {};
+  const { hospitalId, planId, title, mes, ano, tipo, dataInicio, dataFim, descricao, serviceConfig } = req.body || {};
   const db = readDb();
   const targetId = hospitalId || db.activeHospitalId || db.hospitals?.[0]?.id;
   const hospIdx = (db.hospitals || []).findIndex(h => h.id === targetId);
@@ -1034,6 +1052,12 @@ app.post('/api/plans/update', (req, res) => {
   if (dataInicio !== undefined) plan.dataInicio = String(dataInicio).trim();
   if (dataFim !== undefined) plan.dataFim = String(dataFim).trim();
   if (descricao !== undefined) plan.descricao = String(descricao).trim();
+  if (serviceConfig && typeof serviceConfig === 'object') {
+    plan.serviceConfig = normalizeServiceConfig(serviceConfig, plan.serviceConfig || hospital.serviceConfig);
+    if (hospital.activePlanId === plan.id) {
+      hospital.serviceConfig = plan.serviceConfig;
+    }
+  }
   plan.lastUpdated = Date.now();
   hospital.lastUpdated = Date.now();
   db.lastUpdated = Date.now();
@@ -1042,7 +1066,8 @@ app.post('/api/plans/update', (req, res) => {
   res.json({
     success: true,
     message: 'Plano atualizado com sucesso.',
-    plan
+    plan,
+    serviceConfig: plan.serviceConfig || hospital.serviceConfig || DEFAULT_SERVICE_CONFIG
   });
 });
 
@@ -1400,13 +1425,7 @@ app.get('/api/data', (req, res) => {
     googleSheetAutoSync: hospital.googleSheetAutoSync !== false,
     lastGoogleSheetSync: hospital.lastGoogleSheetSync || null,
     googleSheetSyncStatus: hospital.googleSheetSyncStatus || 'idle',
-    serviceConfig: hospital.serviceConfig || {
-      enableCalibracao: true,
-      enablePreventiva: true,
-      enableSeguranca: true,
-      executionMode: 'all_at_once',
-      enableCarrinhoDevolucao: false
-    },
+    serviceConfig: (targetPlan && targetPlan.serviceConfig) || hospital.serviceConfig || DEFAULT_SERVICE_CONFIG,
     sectorColors: hospital.sectorColors || db.sectorColors || {},
     lastUpdated: planLastUpdated,
     lastUpdatedBy: hospital.lastUpdatedBy || ''
@@ -1480,9 +1499,9 @@ app.post('/api/parse-pdf-calibrations', async (req, res) => {
   }
 });
 
-// Update service configuration for hospital
+// Update service configuration for hospital (and active/selected plan)
 app.post('/api/service-config', (req, res) => {
-  const { hospitalId, serviceConfig } = req.body || {};
+  const { hospitalId, planId, serviceConfig } = req.body || {};
   const db = readDb();
   const targetId = hospitalId || db.activeHospitalId || db.hospitals?.[0]?.id;
   const idx = (db.hospitals || []).findIndex(h => h.id === targetId);
@@ -1491,13 +1510,17 @@ app.post('/api/service-config', (req, res) => {
     return res.status(404).json({ success: false, message: 'Hospital não encontrado.' });
   }
 
-  db.hospitals[idx].serviceConfig = {
-    enableCalibracao: serviceConfig?.enableCalibracao ?? true,
-    enablePreventiva: serviceConfig?.enablePreventiva ?? true,
-    enableSeguranca: serviceConfig?.enableSeguranca ?? true,
-    executionMode: serviceConfig?.executionMode === 'separated' ? 'separated' : 'all_at_once',
-    enableCarrinhoDevolucao: Boolean(serviceConfig?.enableCarrinhoDevolucao)
-  };
+  const normalized = normalizeServiceConfig(serviceConfig, db.hospitals[idx].serviceConfig);
+  db.hospitals[idx].serviceConfig = normalized;
+
+  const targetPlanId = planId || db.hospitals[idx].activePlanId;
+  if (targetPlanId && Array.isArray(db.hospitals[idx].plans)) {
+    const planObj = db.hospitals[idx].plans.find(p => p.id === targetPlanId);
+    if (planObj) {
+      planObj.serviceConfig = normalized;
+      planObj.lastUpdated = Date.now();
+    }
+  }
 
   db.hospitals[idx].lastUpdated = Date.now();
   db.lastUpdated = Date.now();
@@ -1506,7 +1529,7 @@ app.post('/api/service-config', (req, res) => {
   res.json({
     success: true,
     message: 'Configurações de serviço salvas com sucesso.',
-    serviceConfig: db.hospitals[idx].serviceConfig
+    serviceConfig: normalized
   });
 });
 
@@ -1564,13 +1587,11 @@ app.post('/api/data', (req, res) => {
     db.hospitals[idx].googleSheetAutoSync = googleSheetAutoSync;
   }
   if (serviceConfig) {
-    db.hospitals[idx].serviceConfig = {
-      enableCalibracao: serviceConfig.enableCalibracao ?? true,
-      enablePreventiva: serviceConfig.enablePreventiva ?? true,
-      enableSeguranca: serviceConfig.enableSeguranca ?? true,
-      executionMode: serviceConfig.executionMode === 'separated' ? 'separated' : 'all_at_once',
-      enableCarrinhoDevolucao: Boolean(serviceConfig.enableCarrinhoDevolucao)
-    };
+    const normalized = normalizeServiceConfig(serviceConfig, db.hospitals[idx].serviceConfig);
+    db.hospitals[idx].serviceConfig = normalized;
+    if (targetPlan) {
+      targetPlan.serviceConfig = normalized;
+    }
   }
   if (sectorColors) {
     db.hospitals[idx].sectorColors = {
@@ -2266,13 +2287,14 @@ app.post('/api/toggle-check', (req, res) => {
   const nowIso = new Date().toISOString();
   const nowTimestamp = Date.now();
 
+  const activeExecutionMode = targetPlan?.serviceConfig?.executionMode || hospital.serviceConfig?.executionMode;
   // Suporte a "Todas de uma vez" (Calibração + Preventiva + TSE)
   let targetMods = [];
   if (Array.isArray(modalities) && modalities.length > 0) {
     targetMods = modalities;
   } else if (modality === 'all' || modality === 'todos' || modality === 'geral' || modality === 'all_at_once') {
     targetMods = ['calibracao', 'preventiva', 'seguranca'];
-  } else if (hospital.serviceConfig?.executionMode === 'all_at_once' && modality !== 'externa' && modality !== 'manutencao_externa') {
+  } else if (activeExecutionMode === 'all_at_once' && modality !== 'externa' && modality !== 'manutencao_externa') {
     targetMods = ['calibracao', 'preventiva', 'seguranca'];
   } else {
     targetMods = [modality];
@@ -3188,7 +3210,7 @@ app.get('/api/arkmeds/plans/:planId/equipments', async (req, res) => {
 // Habilitar ou Duplicar Plano do Arkmeds no CalibraCheck (Cria planilha pronta para bipagem e visualização)
 async function handleEnableOrDuplicateArkmedsPlan(req, res, forceDuplicate = false) {
   try {
-    const { planId, planTitle, hospitalId, customTitle, mode, localPlanId, removeMissing = true } = req.body || {};
+    const { planId, planTitle, hospitalId, customTitle, mode, localPlanId, removeMissing = true, serviceConfig } = req.body || {};
     if (!planId) {
       return res.status(400).json({ success: false, message: 'ID do plano do Arkmeds é obrigatório.' });
     }
@@ -3296,9 +3318,13 @@ async function handleEnableOrDuplicateArkmedsPlan(req, res, forceDuplicate = fal
       };
     }
 
+    const normalizedPlanConfig = normalizeServiceConfig(serviceConfig, plan?.serviceConfig || hosp.serviceConfig);
+    plan.serviceConfig = normalizedPlanConfig;
+
     // Ativa o plano como corrente no hospital para bipagem e visualização imediata da planilha
     hosp.activePlanId = plan.id;
     hosp.equipments = plan.equipments;
+    hosp.serviceConfig = normalizedPlanConfig;
     hosp.lastUpdated = Date.now();
     db.activeHospitalId = hosp.id;
     db.lastUpdated = Date.now();
@@ -3307,6 +3333,7 @@ async function handleEnableOrDuplicateArkmedsPlan(req, res, forceDuplicate = fal
     res.json({
       success: true,
       plan,
+      serviceConfig: normalizedPlanConfig,
       duplicated: shouldDuplicate,
       totalEquipments: plan.equipments.length,
       addedCount: syncStats.addedCount,
@@ -3445,7 +3472,7 @@ app.post('/api/arkmeds/plans/compare-live', async (req, res) => {
 // Clona qualquer plano local ativo dentro do sistema para uma nova planilha de conferência
 app.post('/api/plans/clone', (req, res) => {
   try {
-    const { hospitalId, planId, customTitle, resetChecks = true } = req.body || {};
+    const { hospitalId, planId, customTitle, resetChecks = true, serviceConfig } = req.body || {};
     const db = readDb();
     const targetHospId = hospitalId || db.activeHospitalId || db.hospitals?.[0]?.id;
     const hosp = (db.hospitals || []).find(h => h.id === targetHospId);
@@ -3462,6 +3489,7 @@ app.post('/api/plans/clone', (req, res) => {
 
     const newId = `plan_clone_${Date.now()}`;
     const newTitle = (customTitle && customTitle.trim()) ? customTitle.trim() : `${sourcePlan.title} (Clone)`;
+    const clonedConfig = normalizeServiceConfig(serviceConfig, sourcePlan.serviceConfig || hosp.serviceConfig);
     const clonedEquipments = (sourcePlan.equipments || []).map((eq, idx) => ({
       ...eq,
       id: `${newId}_eq_${idx + 1}`,
@@ -3494,6 +3522,7 @@ app.post('/api/plans/clone', (req, res) => {
       dataEncerramento: null,
       encerradoPor: null,
       equipments: clonedEquipments,
+      serviceConfig: clonedConfig,
       clonedFromPlanId: sourcePlan.id,
       createdAt: new Date().toISOString(),
       lastUpdated: Date.now()
@@ -3502,6 +3531,7 @@ app.post('/api/plans/clone', (req, res) => {
     hosp.plans.push(clonedPlan);
     hosp.activePlanId = clonedPlan.id;
     hosp.equipments = clonedPlan.equipments;
+    hosp.serviceConfig = clonedConfig;
     hosp.lastUpdated = Date.now();
     db.lastUpdated = Date.now();
     saveDb(db);
@@ -3509,6 +3539,7 @@ app.post('/api/plans/clone', (req, res) => {
     res.json({
       success: true,
       plan: clonedPlan,
+      serviceConfig: clonedConfig,
       message: `Plano "${newTitle}" clonado com ${clonedEquipments.length} equipamentos!`
     });
   } catch (err) {
