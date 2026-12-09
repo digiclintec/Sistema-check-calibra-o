@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import ModalityBar from './ModalityBar';
 import { MODALITIES } from '../utils/modalities';
 import { THEME_LIST } from '../utils/themes';
+import { compressProfilePhoto } from '../utils/imageResize';
 import { 
   User, 
   Settings, 
@@ -24,7 +25,19 @@ import {
   Radio,
   Check,
   Palette,
-  Truck
+  Truck,
+  Camera,
+  Pencil,
+  Save,
+  Trash2,
+  Mail,
+  Phone,
+  Briefcase,
+  KeyRound,
+  Eye,
+  EyeOff,
+  X,
+  AlertCircle
 } from 'lucide-react';
 
 export default function TechnicianProfileTab({
@@ -41,10 +54,99 @@ export default function TechnicianProfileTab({
   onNavigateToConferencia,
   onLogout,
   activeTheme = 'dark-navy',
-  onChangeTheme = null
+  onChangeTheme = null,
+  onProfileUpdated = null
 }) {
   const isMaster = currentUser?.role === 'master';
+  const isAdmin = currentUser?.role === 'admin';
   const currentMod = MODALITIES[activeModality] || MODALITIES.calibracao;
+
+  // Estado de edição do próprio perfil (nome, foto, e-mail, telefone, cargo, senha)
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [profileName, setProfileName] = useState(currentUser?.name || '');
+  const [profileEmail, setProfileEmail] = useState(currentUser?.email || '');
+  const [profilePhone, setProfilePhone] = useState(currentUser?.phone || '');
+  const [profileJobTitle, setProfileJobTitle] = useState(currentUser?.jobTitle || '');
+  const [profileAvatar, setProfileAvatar] = useState(currentUser?.avatar || '');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileMessage, setProfileMessage] = useState(null);
+  const avatarFileInputRef = useRef(null);
+
+  useEffect(() => {
+    setProfileName(currentUser?.name || '');
+    setProfileEmail(currentUser?.email || '');
+    setProfilePhone(currentUser?.phone || '');
+    setProfileJobTitle(currentUser?.jobTitle || '');
+    setProfileAvatar(currentUser?.avatar || '');
+  }, [currentUser]);
+
+  const handleSelectPhotoFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setProfileMessage(null);
+    try {
+      const dataUrl = await compressProfilePhoto(file, 256, 0.84);
+      setProfileAvatar(dataUrl);
+      setIsEditingProfile(true);
+    } catch (err) {
+      setProfileMessage({ type: 'error', text: err.message || 'Falha ao carregar imagem.' });
+    }
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    if (!profileName.trim()) {
+      setProfileMessage({ type: 'error', text: 'Informe o seu nome.' });
+      return;
+    }
+    if (!profileEmail.trim() || !profileEmail.includes('@')) {
+      setProfileMessage({ type: 'error', text: 'Informe um e-mail válido.' });
+      return;
+    }
+    if (newPassword.trim() && newPassword.trim().length < 4) {
+      setProfileMessage({ type: 'error', text: 'A nova senha deve ter no mínimo 4 caracteres.' });
+      return;
+    }
+
+    setIsSavingProfile(true);
+    setProfileMessage(null);
+    try {
+      const res = await fetch('/api/profile/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: currentUser?.id,
+          currentEmail: currentUser?.email,
+          name: profileName.trim(),
+          email: profileEmail.trim(),
+          phone: profilePhone.trim(),
+          jobTitle: profileJobTitle.trim(),
+          avatar: profileAvatar,
+          ...(newPassword.trim() ? { currentPassword: currentPassword.trim(), newPassword: newPassword.trim() } : {})
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.user) {
+        if (onProfileUpdated) {
+          onProfileUpdated(data.user);
+        }
+        setCurrentPassword('');
+        setNewPassword('');
+        setIsEditingProfile(false);
+        setProfileMessage({ type: 'success', text: 'Seus dados e foto de perfil foram salvos!' });
+      } else {
+        setProfileMessage({ type: 'error', text: data.message || 'Erro ao atualizar perfil.' });
+      }
+    } catch (err) {
+      setProfileMessage({ type: 'error', text: 'Erro de conexão com o servidor ao salvar perfil.' });
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
 
   const total = equipments.length;
   const bipados = equipments.filter(e => Boolean(e.checado || e.check_calibracao || e.check_preventiva || e.check_seguranca || e.check_externa)).length;
@@ -63,12 +165,37 @@ export default function TechnicianProfileTab({
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
           <div className="flex items-center gap-3.5 sm:gap-4">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-blue-500 flex items-center justify-center text-white font-black text-xl sm:text-2xl shadow-lg shadow-purple-500/25 shrink-0 border border-white/20">
-              {isMaster ? (
-                <Crown className="w-8 h-8 text-amber-300" />
-              ) : (
-                <span>{(currentUser?.name || currentUser?.email || 'T').charAt(0).toUpperCase()}</span>
-              )}
+            <div className="relative shrink-0">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-blue-500 flex items-center justify-center text-white font-black text-xl sm:text-2xl shadow-lg shadow-purple-500/25 border border-white/20 overflow-hidden">
+                {profileAvatar || currentUser?.avatar ? (
+                  <img
+                    src={profileAvatar || currentUser.avatar}
+                    alt={currentUser?.name || 'Foto de perfil'}
+                    className="w-full h-full object-cover"
+                  />
+                ) : isMaster ? (
+                  <Crown className="w-8 h-8 text-amber-300" />
+                ) : (
+                  <span>{(currentUser?.name || currentUser?.email || 'T').charAt(0).toUpperCase()}</span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => avatarFileInputRef.current?.click()}
+                className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-xl bg-blue-600 hover:bg-blue-500 text-white border-2 border-white dark:border-slate-900 flex items-center justify-center shadow-md transition active:scale-95"
+                title="Adicionar ou trocar foto do perfil"
+              >
+                <Camera className="w-3.5 h-3.5" />
+              </button>
+
+              <input
+                ref={avatarFileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleSelectPhotoFile}
+                className="hidden"
+              />
             </div>
 
             <div className="min-w-0">
@@ -81,6 +208,10 @@ export default function TechnicianProfileTab({
                     <Sparkles className="w-3 h-3 text-amber-500" />
                     Master
                   </span>
+                ) : isAdmin ? (
+                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
+                    Admin
+                  </span>
                 ) : (
                   <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
                     Operador
@@ -92,6 +223,23 @@ export default function TechnicianProfileTab({
                 {currentUser?.email || 'digiclintec@gmail.com'}
               </p>
 
+              {(currentUser?.jobTitle || currentUser?.phone) && (
+                <div className="flex items-center gap-2.5 flex-wrap text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  {currentUser?.jobTitle && (
+                    <span className="inline-flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-300">
+                      <Briefcase className="w-3 h-3 text-purple-500" />
+                      {currentUser.jobTitle}
+                    </span>
+                  )}
+                  {currentUser?.phone && (
+                    <span className="inline-flex items-center gap-1">
+                      <Phone className="w-3 h-3 text-emerald-500" />
+                      {currentUser.phone}
+                    </span>
+                  )}
+                </div>
+              )}
+
               {activeHospital && (
                 <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 mt-1 font-semibold truncate">
                   <Building2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
@@ -101,17 +249,219 @@ export default function TechnicianProfileTab({
             </div>
           </div>
 
-          {/* Botão de Retorno Rápido para a Conferência */}
-          {onNavigateToConferencia && (
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
             <button
-              onClick={onNavigateToConferencia}
-              className="py-2.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-2xl text-xs font-black flex items-center justify-center gap-2 transition shadow-md shadow-blue-500/25 active:scale-95 shrink-0"
+              type="button"
+              onClick={() => {
+                setProfileMessage(null);
+                setIsEditingProfile(prev => !prev);
+              }}
+              className={`py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 transition border active:scale-95 ${
+                isEditingProfile
+                  ? 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-white border-slate-300 dark:border-slate-700'
+                  : 'bg-surface-container-high hover:bg-primary-container text-on-surface border-outline-variant'
+              }`}
             >
-              <ArrowLeft className="w-4 h-4 stroke-[2.5]" />
-              <span>Voltar para Conferência</span>
+              {isEditingProfile ? <X className="w-4 h-4" /> : <Pencil className="w-3.5 h-3.5 text-primary" />}
+              <span>{isEditingProfile ? 'Fechar Edição' : 'Editar Dados / Foto'}</span>
             </button>
-          )}
+
+            {/* Botão de Retorno Rápido para a Conferência */}
+            {onNavigateToConferencia && (
+              <button
+                onClick={onNavigateToConferencia}
+                className="py-2.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-2xl text-xs font-black flex items-center justify-center gap-2 transition shadow-md shadow-blue-500/25 active:scale-95 shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4 stroke-[2.5]" />
+                <span>Voltar para Conferência</span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {profileMessage && (
+          <div className={`mt-4 p-3 rounded-2xl text-xs font-bold flex items-center justify-between gap-2 border relative z-10 ${
+            profileMessage.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-300'
+          }`}>
+            <span className="flex items-center gap-1.5">
+              {profileMessage.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+              <span>{profileMessage.text}</span>
+            </span>
+            <button type="button" onClick={() => setProfileMessage(null)} className="opacity-70 hover:opacity-100">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Formulário expansível de edição de Nome, Foto, E-mail, Telefone, Cargo e Senha */}
+        {isEditingProfile && (
+          <form onSubmit={handleSaveProfile} className="mt-4 pt-4 border-t border-outline-variant space-y-4 relative z-10 animate-in fade-in duration-150">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-2xl bg-surface-container-low border border-outline-variant">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-xl bg-slate-800 border border-outline-variant overflow-hidden flex items-center justify-center text-white font-bold shrink-0">
+                  {profileAvatar ? (
+                    <img src={profileAvatar} alt="Preview" className="w-full h-full object-cover" />
+                  ) : (
+                    <span>{(profileName || 'T').charAt(0).toUpperCase()}</span>
+                  )}
+                </div>
+                <div>
+                  <div className="text-xs font-extrabold text-on-surface">Foto de Perfil</div>
+                  <p className="text-[11px] text-on-surface-variant">
+                    Envie da galeria ou tire uma foto na hora (ajuste automático).
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => avatarFileInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>{profileAvatar ? 'Trocar Foto' : 'Adicionar Foto'}</span>
+                </button>
+                {profileAvatar && (
+                  <button
+                    type="button"
+                    onClick={() => setProfileAvatar('')}
+                    className="px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 text-xs font-bold flex items-center gap-1 transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remover</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="font-bold text-on-surface-variant flex items-center gap-1.5 mb-1">
+                  <User className="w-3.5 h-3.5 text-primary" />
+                  <span>Nome Completo *</span>
+                </label>
+                <input
+                  type="text"
+                  value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)}
+                  placeholder="Ex: João da Silva"
+                  required
+                  className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant text-on-surface font-semibold focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-on-surface-variant flex items-center gap-1.5 mb-1">
+                  <Mail className="w-3.5 h-3.5 text-primary" />
+                  <span>E-mail de Acesso *</span>
+                </label>
+                <input
+                  type="email"
+                  value={profileEmail}
+                  onChange={(e) => setProfileEmail(e.target.value)}
+                  placeholder="tecnico@hospital.com.br"
+                  required
+                  className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant text-on-surface font-semibold focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-on-surface-variant flex items-center gap-1.5 mb-1">
+                  <Briefcase className="w-3.5 h-3.5 text-primary" />
+                  <span>Cargo / Registro (opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={profileJobTitle}
+                  onChange={(e) => setProfileJobTitle(e.target.value)}
+                  placeholder="Ex: Técnico em Engenharia Clínica"
+                  className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant text-on-surface focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-on-surface-variant flex items-center gap-1.5 mb-1">
+                  <Phone className="w-3.5 h-3.5 text-primary" />
+                  <span>Telefone / WhatsApp (opcional)</span>
+                </label>
+                <input
+                  type="tel"
+                  value={profilePhone}
+                  onChange={(e) => setProfilePhone(e.target.value)}
+                  placeholder="(27) 99999-9999"
+                  className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant text-on-surface focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-on-surface-variant flex items-center gap-1.5 mb-1">
+                  <KeyRound className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Senha Atual (se for trocar a senha)</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPasswords ? 'text' : 'password'}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Deixe vazio para manter a senha atual"
+                    className="w-full px-3 py-2 pr-9 rounded-xl bg-surface-container-low border border-outline-variant text-on-surface focus:outline-none focus:border-primary"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswords(v => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface"
+                  >
+                    {showPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-on-surface-variant flex items-center gap-1.5 mb-1">
+                  <KeyRound className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>Nova Senha (opcional)</span>
+                </label>
+                <input
+                  type={showPasswords ? 'text' : 'password'}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Mínimo 4 caracteres"
+                  className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline-variant text-on-surface focus:outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditingProfile(false);
+                  setProfileName(currentUser?.name || '');
+                  setProfileEmail(currentUser?.email || '');
+                  setProfilePhone(currentUser?.phone || '');
+                  setProfileJobTitle(currentUser?.jobTitle || '');
+                  setProfileAvatar(currentUser?.avatar || '');
+                  setCurrentPassword('');
+                  setNewPassword('');
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-on-surface-variant hover:bg-surface-container-high transition"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingProfile}
+                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition disabled:opacity-50"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{isSavingProfile ? 'Salvando...' : 'Salvar Alterações'}</span>
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* ============================================================

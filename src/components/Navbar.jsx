@@ -349,9 +349,13 @@ export default function Navbar({
                     ? 'bg-purple-600 text-white shadow-sm ring-1 ring-purple-500'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
-                title="Perfil do Técnico: Frente de Trabalho e Opções de Checagem"
+                title="Perfil do Técnico: Dados da Conta, Frente de Trabalho e Opções"
               >
-                <User className="w-3.5 h-3.5 shrink-0" />
+                {currentUser?.avatar ? (
+                  <img src={currentUser.avatar} alt={currentUser.name || 'Perfil'} className="w-4 h-4 rounded-full object-cover shrink-0 border border-white/40" />
+                ) : (
+                  <User className="w-3.5 h-3.5 shrink-0" />
+                )}
                 <span>Perfil do Técnico</span>
               </button>
             </nav>
@@ -493,17 +497,24 @@ export default function Navbar({
                       className="w-full text-left px-3.5 py-2 hover:bg-surface-container-high transition block border-b border-outline-variant"
                       title="Abrir Perfil e Configurações"
                     >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-bold text-on-surface truncate text-xs">
-                          {currentUser.name || 'Operador'}
-                        </span>
-                        <span className="text-[10px] font-bold text-primary">
-                          Configurações →
-                        </span>
+                      <div className="flex items-center gap-2.5">
+                        {currentUser.avatar && (
+                          <img src={currentUser.avatar} alt={currentUser.name || 'Avatar'} className="w-8 h-8 rounded-xl object-cover border border-outline-variant shrink-0" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="font-bold text-on-surface truncate text-xs">
+                              {currentUser.name || 'Operador'}
+                            </span>
+                            <span className="text-[10px] font-bold text-primary shrink-0">
+                              Configurações →
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-on-surface-variant truncate mt-0.5">
+                            {currentUser.email || ''}
+                          </p>
+                        </div>
                       </div>
-                      <p className="text-[11px] text-on-surface-variant truncate mt-0.5">
-                        {currentUser.email || ''}
-                      </p>
                     </button>
                   )}
 
@@ -925,9 +936,13 @@ export default function Navbar({
                   ? 'bg-purple-600 text-white shadow-sm ring-1 ring-purple-500'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-750'
               }`}
-              title="Perfil do Técnico: Frente de Trabalho e Opções de Checagem"
+              title="Perfil do Técnico: Dados da Conta e Configurações"
             >
-              <User className="w-3.5 h-3.5 shrink-0" />
+              {currentUser?.avatar ? (
+                <img src={currentUser.avatar} alt={currentUser.name || 'Perfil'} className="w-4 h-4 rounded-full object-cover shrink-0 border border-white/40" />
+              ) : (
+                <User className="w-3.5 h-3.5 shrink-0" />
+              )}
               <span>Perfil</span>
             </button>
           </nav>

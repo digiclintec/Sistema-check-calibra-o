@@ -166,7 +166,7 @@ function readUsers() {
           }
         });
 
-        const hasMaster = parsed.some(u => u.email.toLowerCase() === DEFAULT_MASTER.email.toLowerCase());
+        const hasMaster = parsed.some(u => u.role === 'master' || u.email.toLowerCase() === DEFAULT_MASTER.email.toLowerCase());
         if (!hasMaster) {
           parsed.unshift({ ...DEFAULT_MASTER });
           needsSave = true;
@@ -368,6 +368,28 @@ function saveDb(data) {
 
 // ---------------- AUTH ROUTES ---------------- //
 
+function sanitizeUser(u, includeToken = false) {
+  const userHospitalIds = Array.isArray(u.hospitalIds) && u.hospitalIds.length > 0
+    ? u.hospitalIds
+    : [u.hospitalId || 'all'];
+  const safe = {
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    role: u.role || 'operador',
+    avatar: u.avatar || '',
+    phone: u.phone || '',
+    jobTitle: u.jobTitle || '',
+    hospitalId: userHospitalIds[0] || 'all',
+    hospitalIds: userHospitalIds,
+    createdAt: u.createdAt || new Date().toISOString()
+  };
+  if (includeToken) {
+    safe.token = 'token_' + u.id + '_' + Date.now();
+  }
+  return safe;
+}
+
 // Rate Limiter em memória para proteção contra ataques de força bruta no login
 const loginAttempts = new Map(); // IP -> { count, blockedUntil }
 
@@ -406,21 +428,9 @@ app.post('/api/login', (req, res) => {
       saveUsers(users);
     }
 
-    const userHospitalIds = Array.isArray(user.hospitalIds) && user.hospitalIds.length > 0
-      ? user.hospitalIds
-      : [user.hospitalId || 'all'];
-
     return res.json({
       success: true,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role || 'operador',
-        hospitalId: userHospitalIds[0] || 'all',
-        hospitalIds: userHospitalIds,
-        token: 'token_' + user.id + '_' + Date.now()
-      }
+      user: sanitizeUser(user, true)
     });
   }
 
@@ -453,17 +463,7 @@ app.get('/api/users', (req, res) => {
     });
   }
 
-  const sanitized = filtered.map(u => ({
-    id: u.id,
-    name: u.name,
-    email: u.email,
-    role: u.role || 'operador',
-    hospitalId: u.hospitalId || 'all',
-    hospitalIds: Array.isArray(u.hospitalIds) && u.hospitalIds.length > 0 
-      ? u.hospitalIds 
-      : [u.hospitalId || 'all'],
-    createdAt: u.createdAt || new Date().toISOString()
-  }));
+  const sanitized = filtered.map(u => sanitizeUser(u, false));
 
   res.json({ success: true, users: sanitized });
 });
@@ -563,12 +563,86 @@ app.post('/api/users/update', (req, res) => {
 
   saveUsers(users);
 
-  const { password: _p, ...safeUpdatedUser } = users[idx];
-
   res.json({
     success: true,
     message: 'Usuário atualizado com sucesso!',
-    user: safeUpdatedUser
+    user: sanitizeUser(users[idx], false)
+  });
+});
+
+// Self-service Profile Update (qualquer usuário pode alterar seu próprio nome, foto, e-mail, cargo, telefone e senha)
+app.post('/api/profile/update', (req, res) => {
+  const { id, currentEmail, name, email, avatar, phone, jobTitle, currentPassword, newPassword } = req.body || {};
+  const users = readUsers();
+
+  const cleanCurrentEmail = String(currentEmail || '').trim().toLowerCase();
+  const idx = users.findIndex(u =>
+    (id && u.id === id) ||
+    (cleanCurrentEmail && String(u.email || '').toLowerCase() === cleanCurrentEmail)
+  );
+
+  if (idx === -1) {
+    return res.status(404).json({ success: false, message: 'Usuário não encontrado.' });
+  }
+
+  const target = users[idx];
+
+  if (name !== undefined) {
+    const cleanName = String(name).trim();
+    if (!cleanName) {
+      return res.status(400).json({ success: false, message: 'O nome não pode ficar em branco.' });
+    }
+    target.name = cleanName;
+  }
+
+  if (email !== undefined) {
+    const cleanEmail = String(email).trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return res.status(400).json({ success: false, message: 'Informe um e-mail válido.' });
+    }
+    const emailTaken = users.some((u, i) => i !== idx && String(u.email || '').toLowerCase() === cleanEmail);
+    if (emailTaken) {
+      return res.status(400).json({ success: false, message: 'Este e-mail já está em uso por outro usuário.' });
+    }
+    target.email = cleanEmail;
+  }
+
+  if (avatar !== undefined) {
+    const avatarStr = String(avatar || '');
+    if (avatarStr.length > 750000) {
+      return res.status(400).json({ success: false, message: 'Imagem muito grande. Selecione uma foto menor.' });
+    }
+    target.avatar = avatarStr;
+  }
+
+  if (phone !== undefined) {
+    target.phone = String(phone || '').trim();
+  }
+
+  if (jobTitle !== undefined) {
+    target.jobTitle = String(jobTitle || '').trim();
+  }
+
+  if (newPassword && String(newPassword).trim()) {
+    const cleanNewPass = String(newPassword).trim();
+    if (cleanNewPass.length < 4) {
+      return res.status(400).json({ success: false, message: 'A nova senha deve ter no mínimo 4 caracteres.' });
+    }
+    if (currentPassword !== undefined && String(currentPassword).trim() !== '') {
+      if (!verifyPassword(String(currentPassword).trim(), target.password)) {
+        return res.status(400).json({ success: false, message: 'Senha atual incorreta.' });
+      }
+    }
+    target.password = hashPassword(cleanNewPass);
+  }
+
+  target.updatedAt = new Date().toISOString();
+  saveUsers(users);
+
+  res.json({
+    success: true,
+    message: 'Perfil atualizado com sucesso!',
+    user: sanitizeUser(target, false)
   });
 });
 

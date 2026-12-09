@@ -2634,6 +2634,7 @@ export default function App() {
             onLogout={handleLogout}
             activeTheme={activeTheme}
             onChangeTheme={setActiveTheme}
+            onProfileUpdated={handleUserUpdated}
           />
         ) : equipments.length === 0 ? (
           /* Empty / Welcome State */
