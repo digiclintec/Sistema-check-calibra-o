@@ -695,13 +695,13 @@ export default function SpreadsheetAuditView({
         <button
           type="button"
           onClick={() => setViewMode('arkmeds_live')}
-          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
             viewMode === 'arkmeds_live'
-              ? 'bg-primary text-on-primary shadow-md'
-              : 'text-on-surface-variant hover:text-on-surface'
+              ? 'bg-gradient-to-r from-cyan-600 to-teal-600 text-white shadow-md ring-1 ring-cyan-400/50'
+              : 'bg-cyan-600/15 hover:bg-cyan-600/25 text-cyan-800 dark:text-cyan-200 border border-cyan-500/40'
           }`}
         >
-          <Radio className={`w-4 h-4 shrink-0 ${viewMode === 'arkmeds_live' ? 'animate-pulse text-emerald-300' : 'text-emerald-500'}`} />
+          <Radio className={`w-4 h-4 shrink-0 ${viewMode === 'arkmeds_live' ? 'animate-pulse text-white' : 'text-cyan-600 dark:text-cyan-400'}`} />
           <span>📡 Comparar Arkmeds</span>
         </button>
 
@@ -1517,10 +1517,11 @@ export default function SpreadsheetAuditView({
                                     href={os.visualUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="p-1.5 rounded-lg bg-surface-container-high hover:bg-primary-container text-on-surface border border-outline-variant transition"
+                                    className="px-2 py-1 rounded-lg bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white border border-cyan-400/40 text-[10px] font-bold inline-flex items-center gap-1 shadow-xs transition"
                                     title="Ver O.S. no Arkmeds"
                                   >
-                                    <ExternalLink className="w-3.5 h-3.5" />
+                                    <ExternalLink className="w-3 h-3" />
+                                    <span>Arkmeds</span>
                                   </a>
                                 )}
                               </div>

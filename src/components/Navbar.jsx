@@ -245,13 +245,13 @@ export default function Navbar({
 
           {/* CENTRO: Abas de Navegação (Visível em linha única apenas em Desktop 2xl+ >= 1536px para evitar colisão em tablet paisagem) */}
           {onChangeMainTab && (
-            <nav className="hidden 2xl:flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-inner shrink-0 mx-2">
+            <nav className="hidden 2xl:flex items-center gap-1 bg-surface-container-low p-1 rounded-2xl border border-outline-variant shadow-inner shrink-0 mx-2">
               <button
                 onClick={() => onChangeMainTab('conferencia')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
                   activeMainTab === 'conferencia'
                     ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-500'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
                 }`}
                 title="Conferência de Equipamentos e Bipagem"
               >
@@ -264,7 +264,7 @@ export default function Navbar({
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
                   activeMainTab === 'consulta'
                     ? 'bg-cyan-600 text-white shadow-sm ring-1 ring-cyan-500'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
                 }`}
                 title="Consulta Rápida de Aparelho & QR Code Arkmeds"
               >
@@ -274,10 +274,10 @@ export default function Navbar({
 
               <button
                 onClick={() => onChangeMainTab('auditoria')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 whitespace-nowrap ${
                   activeMainTab === 'auditoria'
-                    ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-500'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-gradient-to-r from-cyan-600 to-teal-600 text-white shadow-sm ring-1 ring-cyan-400'
+                    : 'bg-cyan-600/15 hover:bg-cyan-600/25 text-cyan-800 dark:text-cyan-200 border border-cyan-500/40'
                 }`}
                 title="Comparar Arkmeds, Espelho da Planilha e Espelho de Ponto da Equipe"
               >
@@ -290,7 +290,7 @@ export default function Navbar({
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
                   activeMainTab === 'planejamento'
                     ? 'bg-indigo-600 text-white shadow-sm ring-1 ring-indigo-500'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
                 }`}
                 title="Planejamento de Cronogramas e Metas Mensais"
               >
@@ -300,7 +300,7 @@ export default function Navbar({
                   <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
                     activeMainTab === 'planejamento' 
                       ? 'bg-white/25 text-white' 
-                      : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                      : 'bg-surface-container-highest text-on-surface'
                   }`}>
                     {monthlyPlans.length}
                   </span>
@@ -313,7 +313,7 @@ export default function Navbar({
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
                     activeMainTab === 'devolucao'
                       ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-500'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
                   }`}
                   title="Carrinho & Devolução de Equipamentos aos Setores"
                 >
@@ -331,12 +331,12 @@ export default function Navbar({
                 <button
                   type="button"
                   onClick={onOpenArkmedsSync}
-                  className="px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-teal-500/10 hover:bg-teal-500/20 text-teal-600 dark:text-teal-400 border border-teal-500/30 active:scale-95 whitespace-nowrap"
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white border border-cyan-400/50 shadow-sm active:scale-95 whitespace-nowrap"
                   title="Sincronizar e Consultar Equipamentos no Arkmeds (Somente Leitura)"
                 >
-                  <Database className="w-3.5 h-3.5 text-teal-500 shrink-0" />
+                  <Database className="w-3.5 h-3.5 text-white shrink-0" />
                   <span>Arkmeds</span>
-                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-teal-500/20 text-teal-300 font-bold">
+                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-white/20 text-white font-bold">
                     Sync
                   </span>
                 </button>
@@ -347,7 +347,7 @@ export default function Navbar({
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
                   activeMainTab === 'perfil'
                     ? 'bg-purple-600 text-white shadow-sm ring-1 ring-purple-500'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
                 }`}
                 title="Perfil do Técnico: Dados da Conta, Frente de Trabalho e Opções"
               >
@@ -551,18 +551,18 @@ export default function Navbar({
                   <div className="p-1.5 space-y-1.5">
                     
                     {/* PASTA 1: GERENCIAMENTO */}
-                    <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden bg-slate-50/60 dark:bg-slate-850/60">
+                    <div className="rounded-xl border border-outline-variant overflow-hidden bg-surface-container-low">
                       <button
                         type="button"
                         onClick={() => setOpenMenuFolder(openMenuFolder === 'gerenciamento' ? null : 'gerenciamento')}
-                        className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition"
+                        className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-on-surface hover:bg-surface-container-high transition"
                       >
-                        <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
-                          <Folder className="w-4 h-4 fill-blue-500/20 text-blue-500 shrink-0" />
+                        <div className="flex items-center gap-2 text-blue-700 dark:text-blue-300">
+                          <Folder className="w-4 h-4 fill-blue-500/20 text-blue-600 dark:text-blue-400 shrink-0" />
                           <span>Gerenciamento</span>
                         </div>
-                        <div className="flex items-center gap-1.5 text-slate-400">
-                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                        <div className="flex items-center gap-1.5 text-on-surface-variant">
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-surface-container-highest text-on-surface">
                             {isMaster ? '5' : '4'}
                           </span>
                           <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openMenuFolder === 'gerenciamento' ? 'rotate-180' : ''}`} />
@@ -570,16 +570,16 @@ export default function Navbar({
                       </button>
 
                       {openMenuFolder === 'gerenciamento' && (
-                        <div className="p-1 space-y-0.5 border-t border-slate-200/60 dark:border-slate-800 bg-white dark:bg-slate-900">
+                        <div className="p-1 space-y-0.5 border-t border-outline-variant bg-surface-container">
                           {onOpenAddEquipment && (
                             <button
                               onClick={() => {
                                 setShowMoreMenu(false);
                                 onOpenAddEquipment();
                               }}
-                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-bold hover:bg-blue-50 dark:hover:bg-blue-900/30 transition text-blue-600 dark:text-blue-400 rounded-lg text-left"
+                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-bold hover:bg-surface-container-high transition text-blue-700 dark:text-blue-300 rounded-lg text-left"
                             >
-                              <PlusCircle className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                              <PlusCircle className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                               <span>+ Adicionar ao Plano</span>
                             </button>
                           )}
@@ -589,9 +589,9 @@ export default function Navbar({
                               setShowMoreMenu(false);
                               if (onOpenTeamModal) onOpenTeamModal('create_user');
                             }}
-                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-bold hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition text-emerald-600 dark:text-emerald-400 rounded-lg text-left"
+                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-bold hover:bg-surface-container-high transition text-emerald-700 dark:text-emerald-300 rounded-lg text-left"
                           >
-                            <UserPlus className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            <UserPlus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                             <span>Criar Novo Login / Usuário</span>
                           </button>
 
@@ -600,9 +600,9 @@ export default function Navbar({
                               setShowMoreMenu(false);
                               if (onOpenTeamModal) onOpenTeamModal('users');
                             }}
-                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition text-slate-700 dark:text-slate-200 rounded-lg text-left"
+                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-container-high transition text-on-surface rounded-lg text-left"
                           >
-                            <Users className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                            <Users className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                             <span>Gerenciar Equipe</span>
                           </button>
 
@@ -611,9 +611,9 @@ export default function Navbar({
                               setShowMoreMenu(false);
                               if (onOpenHospitalModal) onOpenHospitalModal('list');
                             }}
-                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition text-slate-700 dark:text-slate-200 rounded-lg text-left"
+                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-container-high transition text-on-surface rounded-lg text-left"
                           >
-                            <Building2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                            <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                             <span>Gerenciar Hospitais</span>
                           </button>
 
@@ -623,7 +623,7 @@ export default function Navbar({
                                 setShowMoreMenu(false);
                                 onCloseActivePlan();
                               }}
-                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-bold hover:bg-rose-50 dark:hover:bg-rose-950/40 transition text-rose-600 dark:text-rose-400 rounded-lg text-left"
+                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-bold hover:bg-rose-500/15 transition text-rose-600 dark:text-rose-400 rounded-lg text-left"
                             >
                               <Lock className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                               <span>Encerrar Plano Atual</span>
@@ -636,7 +636,7 @@ export default function Navbar({
                                 setShowMoreMenu(false);
                                 if (onOpenMasterPanel) onOpenMasterPanel();
                               }}
-                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition text-amber-600 dark:text-amber-400 rounded-lg text-left"
+                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-container-high transition text-amber-700 dark:text-amber-300 rounded-lg text-left"
                             >
                               <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                               <span>Painel Master</span>
@@ -647,18 +647,18 @@ export default function Navbar({
                     </div>
 
                     {/* PASTA 2: ANÁLISES & PLANILHAS */}
-                    <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden bg-slate-50/60 dark:bg-slate-850/60">
+                    <div className="rounded-xl border border-outline-variant overflow-hidden bg-surface-container-low">
                       <button
                         type="button"
                         onClick={() => setOpenMenuFolder(openMenuFolder === 'analises' ? null : 'analises')}
-                        className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition"
+                        className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-on-surface hover:bg-surface-container-high transition"
                       >
-                        <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
-                          <Folder className="w-4 h-4 fill-emerald-500/20 text-emerald-500 shrink-0" />
+                        <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
+                          <Folder className="w-4 h-4 fill-emerald-500/20 text-emerald-600 dark:text-emerald-400 shrink-0" />
                           <span>Análises & Planilhas</span>
                         </div>
-                        <div className="flex items-center gap-1.5 text-slate-400">
-                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                        <div className="flex items-center gap-1.5 text-on-surface-variant">
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-surface-container-highest text-on-surface">
                             {hasData ? '4' : '1'}
                           </span>
                           <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openMenuFolder === 'analises' ? 'rotate-180' : ''}`} />
@@ -666,16 +666,16 @@ export default function Navbar({
                       </button>
 
                       {openMenuFolder === 'analises' && (
-                        <div className="p-1 space-y-0.5 border-t border-slate-200/60 dark:border-slate-800 bg-white dark:bg-slate-900">
+                        <div className="p-1 space-y-0.5 border-t border-outline-variant bg-surface-container">
                           {onOpenGoogleModal && (
                             <button
                               onClick={() => {
                                 setShowMoreMenu(false);
                                 onOpenGoogleModal();
                               }}
-                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition text-emerald-600 dark:text-emerald-400 rounded-lg text-left"
+                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-container-high transition text-emerald-700 dark:text-emerald-300 rounded-lg text-left"
                             >
-                              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                               <span>Importar Planilha (Arquivo / Colar)</span>
                             </button>
                           )}
@@ -687,9 +687,9 @@ export default function Navbar({
                                   setShowMoreMenu(false);
                                   if (onOpenMergeModal) onOpenMergeModal();
                                 }}
-                                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition text-indigo-600 dark:text-indigo-400 rounded-lg text-left"
+                                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-bold hover:bg-surface-container-high transition text-indigo-700 dark:text-indigo-300 rounded-lg text-left"
                               >
-                                <GitMerge className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                                <GitMerge className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                                 <span>Mesclar Calibrações (XLS/PDF)</span>
                               </button>
 
@@ -698,9 +698,9 @@ export default function Navbar({
                                   setShowMoreMenu(false);
                                   if (onExportExcel) onExportExcel();
                                 }}
-                                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition text-slate-700 dark:text-slate-200 rounded-lg text-left"
+                                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-container-high transition text-on-surface rounded-lg text-left"
                               >
-                                <Download className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                <Download className="w-3.5 h-3.5 text-on-surface-variant shrink-0" />
                                 <span>Exportar Planilha Excel</span>
                               </button>
 
@@ -710,7 +710,7 @@ export default function Navbar({
                                     setShowMoreMenu(false);
                                     onResetData();
                                   }}
-                                  className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition rounded-lg text-left"
+                                  className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 transition rounded-lg text-left"
                                 >
                                   <Trash2 className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                                   <span>Limpar / Trocar Planilha</span>
@@ -723,18 +723,18 @@ export default function Navbar({
                     </div>
 
                     {/* PASTA 3: CONFIGURAÇÕES & SISTEMA */}
-                    <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden bg-slate-50/60 dark:bg-slate-850/60">
+                    <div className="rounded-xl border border-outline-variant overflow-hidden bg-surface-container-low">
                       <button
                         type="button"
                         onClick={() => setOpenMenuFolder(openMenuFolder === 'configuracoes' ? null : 'configuracoes')}
-                        className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition"
+                        className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-on-surface hover:bg-surface-container-high transition"
                       >
-                        <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400">
-                          <Folder className="w-4 h-4 fill-purple-500/20 text-purple-500 shrink-0" />
+                        <div className="flex items-center gap-2 text-purple-700 dark:text-purple-300">
+                          <Folder className="w-4 h-4 fill-purple-500/20 text-purple-600 dark:text-purple-400 shrink-0" />
                           <span>Configurações & Sistema</span>
                         </div>
-                        <div className="flex items-center gap-1.5 text-slate-400">
-                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                        <div className="flex items-center gap-1.5 text-on-surface-variant">
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-surface-container-highest text-on-surface">
                             2
                           </span>
                           <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openMenuFolder === 'configuracoes' ? 'rotate-180' : ''}`} />
@@ -742,20 +742,20 @@ export default function Navbar({
                       </button>
 
                       {openMenuFolder === 'configuracoes' && (
-                        <div className="p-1 space-y-0.5 border-t border-slate-200/60 dark:border-slate-800 bg-white dark:bg-slate-900">
+                        <div className="p-1 space-y-0.5 border-t border-outline-variant bg-surface-container">
                           {onOpenArkmedsSync && (
                             <button
                               onClick={() => {
                                 setShowMoreMenu(false);
                                 onOpenArkmedsSync();
                               }}
-                              className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-bold hover:bg-teal-50 dark:hover:bg-teal-950/40 transition text-teal-600 dark:text-teal-400 rounded-lg text-left"
+                              className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-extrabold bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white rounded-lg text-left shadow-xs transition"
                             >
                               <div className="flex items-center gap-2">
-                                <Database className="w-3.5 h-3.5 text-teal-500 shrink-0" />
+                                <Database className="w-3.5 h-3.5 text-white shrink-0" />
                                 <span>Sincronizar Arkmeds</span>
                               </div>
-                              <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-teal-500/20 text-teal-400 border border-teal-500/30">
+                              <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-white/20 text-white border border-white/30">
                                 Leitura
                               </span>
                             </button>
@@ -766,9 +766,9 @@ export default function Navbar({
                               setShowMoreMenu(false);
                               if (onOpenInstall) onOpenInstall();
                             }}
-                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition text-emerald-600 dark:text-emerald-400 rounded-lg text-left"
+                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-container-high transition text-emerald-700 dark:text-emerald-300 rounded-lg text-left"
                           >
-                            <Smartphone className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            <Smartphone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                             <span>Baixar APK Android</span>
                           </button>
                         </div>
@@ -828,7 +828,7 @@ export default function Navbar({
               className={`py-1.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap select-none active:scale-95 ${
                 activeMainTab === 'conferencia'
                   ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-500'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-750'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
               }`}
               title="Conferência de Bombas e Equipamentos"
             >
@@ -843,7 +843,7 @@ export default function Navbar({
               className={`py-1.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap select-none active:scale-95 ${
                 activeMainTab === 'consulta'
                   ? 'bg-cyan-600 text-white shadow-sm ring-1 ring-cyan-500'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-750'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
               }`}
               title="Consulta de Aparelhos & QR Code Arkmeds"
             >
@@ -855,10 +855,10 @@ export default function Navbar({
               type="button"
               data-active={activeMainTab === 'auditoria'}
               onClick={() => onChangeMainTab('auditoria')}
-              className={`py-1.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap select-none active:scale-95 ${
+              className={`py-1.5 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap select-none active:scale-95 ${
                 activeMainTab === 'auditoria'
-                  ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-500'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-750'
+                  ? 'bg-gradient-to-r from-cyan-600 to-teal-600 text-white shadow-sm ring-1 ring-cyan-400'
+                  : 'bg-cyan-600/15 hover:bg-cyan-600/25 text-cyan-800 dark:text-cyan-200 border border-cyan-500/40'
               }`}
               title="Comparar Arkmeds e Espelho da Planilha"
             >
@@ -873,7 +873,7 @@ export default function Navbar({
               className={`py-1.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap select-none active:scale-95 ${
                 activeMainTab === 'planejamento'
                   ? 'bg-indigo-600 text-white shadow-sm ring-1 ring-indigo-500'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-750'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
               }`}
               title="Planejamento de Cronogramas e Metas Mensais"
             >
@@ -898,7 +898,7 @@ export default function Navbar({
                 className={`py-1.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap select-none active:scale-95 ${
                   activeMainTab === 'devolucao'
                     ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-500'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-750'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
                 }`}
                 title="Carrinho & Devolução de Equipamentos aos Setores"
               >
@@ -916,12 +916,12 @@ export default function Navbar({
               <button
                 type="button"
                 onClick={onOpenArkmedsSync}
-                className="py-1.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap select-none bg-teal-500/10 hover:bg-teal-500/20 text-teal-600 dark:text-teal-400 border border-teal-500/30 active:scale-95"
+                className="py-1.5 px-3 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap select-none bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white border border-cyan-400/50 shadow-sm active:scale-95"
                 title="Sincronizar e Consultar Equipamentos no Arkmeds"
               >
-                <Database className="w-3.5 h-3.5 shrink-0 text-teal-500" />
+                <Database className="w-3.5 h-3.5 shrink-0 text-white" />
                 <span>Arkmeds</span>
-                <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-teal-500/20 text-teal-400 font-bold leading-none shrink-0 border border-teal-500/30">
+                <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-white/20 text-white font-bold leading-none shrink-0 border border-white/30">
                   Sync
                 </span>
               </button>
@@ -934,7 +934,7 @@ export default function Navbar({
               className={`py-1.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap select-none active:scale-95 ${
                 activeMainTab === 'perfil'
                   ? 'bg-purple-600 text-white shadow-sm ring-1 ring-purple-500'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-750'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
               }`}
               title="Perfil do Técnico: Dados da Conta e Configurações"
             >

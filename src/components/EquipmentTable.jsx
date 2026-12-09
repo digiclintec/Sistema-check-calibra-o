@@ -434,10 +434,10 @@ export default function EquipmentTable({
               <button
                 type="button"
                 onClick={onNavigateToLiveCompare}
-                className="py-1.5 px-2.5 bg-success-container hover:opacity-90 text-on-success-container rounded-xl text-xs font-bold flex items-center gap-1.5 border border-success/40 transition active:scale-95"
+                className="py-1.5 px-3 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 border border-teal-400/50 shadow-sm transition active:scale-95"
                 title="Comparar ao vivo o fechamento das O.S. no Arkmeds com esta planilha"
               >
-                <Radio className="w-3.5 h-3.5 animate-pulse" />
+                <Radio className="w-3.5 h-3.5 animate-pulse text-white" />
                 <span>Comparar Arkmeds</span>
               </button>
             )}
@@ -447,10 +447,10 @@ export default function EquipmentTable({
                 type="button"
                 onClick={() => onSyncWithArkmeds(activePlan)}
                 disabled={isSyncingArkmeds}
-                className="py-1.5 px-2.5 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-700 dark:text-emerald-300 rounded-xl text-xs font-bold flex items-center gap-1.5 border border-emerald-500/40 transition active:scale-95 disabled:opacity-50"
+                className="py-1.5 px-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 border border-cyan-400/50 shadow-sm transition active:scale-95 disabled:opacity-50"
                 title="Atualizar lista de aparelhos deste plano para ficar 100% igual ao Arkmeds (entra novos e sai excluídos, preservando bipes)"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingArkmeds ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 text-white ${isSyncingArkmeds ? 'animate-spin' : ''}`} />
                 <span>{isSyncingArkmeds ? 'Sincronizando...' : 'Atualizar do Arkmeds'}</span>
               </button>
             )}

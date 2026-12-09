@@ -753,10 +753,10 @@ export default function MonthlyPlanningTab({
                 setActiveSubTab('arkmeds');
                 loadArkmedsPlans(true);
               }}
-              className="py-2.5 sm:py-3 px-4 sm:px-5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-2xl text-xs sm:text-sm font-bold shadow-lg shadow-purple-500/25 transition active:scale-95 flex items-center gap-1.5"
+              className="py-2.5 sm:py-3 px-4 sm:px-5 bg-gradient-to-r from-cyan-600 via-teal-600 to-emerald-600 hover:from-cyan-500 hover:via-teal-500 hover:to-emerald-500 text-white border border-cyan-300/40 rounded-2xl text-xs sm:text-sm font-extrabold shadow-lg shadow-cyan-900/25 transition active:scale-95 flex items-center gap-1.5"
               title="Escolher um plano ativo do Arkmeds, ver os aparelhos e duplicar para bipagem"
             >
-              <Copy className="w-4 h-4" />
+              <Copy className="w-4 h-4 text-white" />
               <span>Copiar Plano do Arkmeds</span>
             </button>
 
@@ -845,15 +845,19 @@ export default function MonthlyPlanningTab({
 
           <button
             onClick={() => setActiveSubTab('arkmeds')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-2 ${
               activeSubTab === 'arkmeds'
-                ? 'bg-primary text-on-primary shadow-md'
-                : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface border border-outline-variant'
+                ? 'bg-gradient-to-r from-cyan-600 to-teal-600 text-white shadow-md ring-1 ring-cyan-400/50'
+                : 'bg-cyan-600/15 hover:bg-cyan-600/25 text-cyan-800 dark:text-cyan-200 border border-cyan-500/40'
             }`}
           >
-            <Database className="w-4 h-4" />
+            <Database className="w-4 h-4 shrink-0" />
             <span>Planos Ativos Arkmeds{arkmedsPlans.length > 0 ? ` (${arkmedsPlans.length})` : ''}</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-success-container text-on-success-container">
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+              activeSubTab === 'arkmeds'
+                ? 'bg-white/20 text-white border border-white/30'
+                : 'bg-cyan-600 text-white'
+            }`}>
               Sync Auto
             </span>
           </button>
@@ -1319,10 +1323,10 @@ export default function MonthlyPlanningTab({
                                 type="button"
                                 onClick={() => handleSyncLocalPlanWithArkmeds(plan)}
                                 disabled={syncingArkPlanId === plan.id}
-                                className="py-2 px-3 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/40 dark:hover:bg-teal-900/40 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800/80 rounded-xl text-xs font-bold transition flex items-center gap-1 disabled:opacity-50"
+                                className="py-2 px-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white border border-cyan-400/40 rounded-xl text-xs font-extrabold transition flex items-center gap-1 shadow-xs disabled:opacity-50"
                                 title="Espelhar 100% com a lista ao vivo do Arkmeds (entra novos e remove excluídos, mantendo bipes)"
                               >
-                                <RefreshCw className={`w-3.5 h-3.5 ${syncingArkPlanId === plan.id ? 'animate-spin' : ''}`} />
+                                <RefreshCw className={`w-3.5 h-3.5 text-white ${syncingArkPlanId === plan.id ? 'animate-spin' : ''}`} />
                                 <span>{syncingArkPlanId === plan.id ? 'Sincronizando...' : 'Atualizar Arkmeds'}</span>
                               </button>
                             )}
@@ -1334,10 +1338,10 @@ export default function MonthlyPlanningTab({
                                   if (onSwitchPlan) onSwitchPlan(plan.id);
                                   onNavigateToLiveCompare();
                                 }}
-                                className="py-2 px-3 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80 rounded-xl text-xs font-bold transition flex items-center gap-1"
+                                className="py-2 px-3 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white border border-teal-400/40 rounded-xl text-xs font-extrabold transition flex items-center gap-1 shadow-xs"
                                 title="Comparar ao vivo quais O.S. já foram fechadas no Arkmeds para este plano"
                               >
-                                <Radio className="w-3.5 h-3.5 text-emerald-500" />
+                                <Radio className="w-3.5 h-3.5 text-white" />
                                 <span>Comparar Arkmeds</span>
                               </button>
                             )}

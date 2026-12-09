@@ -476,7 +476,7 @@ export default function ConsultaAparelhoTab({
                   href={`https://hifaclinica.arkmeds.com/cadastros/equipamento/visual/${selectedEquipment.arkmedsId}/`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 transition flex items-center gap-1.5"
+                  className="px-3.5 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white border border-cyan-400/50 shadow-sm transition flex items-center gap-1.5"
                   title="Abrir a ficha completa deste aparelho no Arkmeds"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />

@@ -97,7 +97,7 @@ export default function HeroBanner({
 
           <button
             type="button"
-            className="w-full sm:w-auto py-2.5 px-5 rounded-xl bg-primary hover:opacity-90 text-on-primary text-xs font-bold shadow-md transition active:scale-95 shrink-0 flex items-center justify-center gap-2"
+            className="w-full sm:w-auto py-2.5 px-5 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white border border-cyan-400/50 text-xs font-extrabold shadow-md transition active:scale-95 shrink-0 flex items-center justify-center gap-2"
           >
             <span>Escolher Plano Arkmeds</span>
             <ArrowRight className="w-4 h-4" />
